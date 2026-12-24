@@ -542,13 +542,14 @@ export default function InventoryClientWrapper({ products, categories, units }: 
               <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                    Cost Price
+                    Purchase Price (optional)
                   </label>
                   <input
                     type="number"
                     step="0.01"
                     name="purchasePrice"
-                    defaultValue={editingProduct.purchasePrice || editingProduct.costPrice || 0}
+                    min="0"
+                    defaultValue={editingProduct.purchasePrice || editingProduct.costPrice || ''}
                     className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2.5 text-sm text-slate-800 font-mono focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all"
                     placeholder="0.00"
                   />

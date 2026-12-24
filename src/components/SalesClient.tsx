@@ -1,7 +1,10 @@
 'use client';
 
+import ThermalReceipt from './ThermalReceipt';
+import { lineUnits } from '../lib/saleUnits';
+import { quote, type Request } from '../lib/returnQuote';
 import { useState } from 'react';
-import { returnSale, returnSaleItem } from '@/app/actions/sales';
+import { processReturn } from '@/app/actions/sales';
 import {
   Receipt,
   RotateCcw,
@@ -11,8 +14,6 @@ import {
   Banknote,
   ShoppingBag,
   X,
-  AlertTriangle,
-  Loader2,
   Tag,
   Undo2,
   Printer,
@@ -20,25 +21,52 @@ import {
   Search,
 } from 'lucide-react';
 
-export default function SalesClient({ sales }: { sales: any[] }) {
-  const [selectedItemForReturn, setSelectedItemForReturn] = useState<any>(null);
-  const [returnQty, setReturnQty] = useState<number>(1);
-  const [refundMethod, setRefundMethod] = useState<'KHATA' | 'CASH'>('KHATA');
-  const [loadingItemId, setLoadingItemId] = useState<string | null>(null);
-
-  // Return message (khata adjustment note)
-  const [returnMessage, setReturnMessage] = useState('');
-  const [fullReturnMessage, setFullReturnMessage] = useState('');
-
-  // Amount to deduct from khata (custom amount — default full refund)
-  const [khataDeductAmount, setKhataDeductAmount] = useState<string>('');
-  const [fullKhataDeductAmount, setFullKhataDeductAmount] = useState<string>('');
-
-  // Full return modal states
-  const [selectedSaleForFullReturn, setSelectedSaleForFullReturn] = useState<any>(null);
-  const [fullRefundMethod, setFullRefundMethod] = useState<'KHATA' | 'CASH'>('KHATA');
-  const [loadingSaleId, setLoadingSaleId] = useState<string | null>(null);
-
+export default function SalesClient({ sales, settings }: { sales: any[]; settings?: any }) {
+  const [active,setActive] = useState<{sale:any; item?:any} | null>(null)
+  const [qty,setQty] = useState('')
+  const [discount,setDiscount] = useState('')
+  const [khata,setKhata] = useState(false)
+  const [amount,setAmount] = useState('')
+  const [note,setNote] = useState('')
+  const [busy,setBusy] = useState(false)
+  const sale = active?.sale, item = active?.item
+  const open = (sale:any,item?:any) => {
+    setActive({sale,item})
+    setQty(String(item?.qty ?? ''))
+    setDiscount('')
+    setKhata(false)
+    setAmount('')
+    setNote('')
+  }
+  const request: Request = {saleId:sale?.id,itemId:item?.id,quantity:item ? Number(qty) : undefined,note}
+  let base: ReturnType<typeof quote> | undefined
+  let adjusted: ReturnType<typeof quote> | undefined
+  let q: ReturnType<typeof quote> | undefined
+  let problem = ''
+  if (active) {
+    try {
+      base = quote(sale,request)
+      if (discount !== '') request.discount = Number(discount)
+      adjusted = quote(sale,request)
+      if (khata && adjusted.limit && !sale.installment)
+        request.khata = amount === '' ? adjusted.limit/100 : Number(amount)
+      if (request.khata === 0) throw Error('Enter a positive deduction or choose cash.')
+      q = quote(sale,request)
+    } catch (err:any) { problem = err.message }
+  }
+  const money = (v:number) => 'Rs. ' + (v/100).toLocaleString('en-PK',{maximumFractionDigits:2})
+  const confirmReturn = async () => {
+    if (!q || busy) return
+    if (q.extra > 0 && !window.confirm('This refund exceeds the remaining net bill by ' + money(q.extra) + '. Continue with a total refund of ' + money(q.refund) + '?')) return
+    setBusy(true)
+    try {
+      const done = await processReturn(request,q,item?.qty)
+      setActive(null)
+      alert('Return saved. Khata reduced by ' + money(done.cut) + '. Cash to pay: ' + money(done.cash))
+    } catch (err:any) { alert(err.message || 'Refresh and review the invoice.') }
+    finally { setBusy(false) }
+  }
+  const field = 'w-full rounded-xl border border-slate-200 bg-white p-2.5 mt-1 font-mono text-slate-900'
   // Search query state
   const [searchQuery, setSearchQuery] = useState<string>('');
 
@@ -53,203 +81,29 @@ export default function SalesClient({ sales }: { sales: any[] }) {
   const totalSales = sales.length;
   const totalItems = sales.reduce((sum, s) => sum + s.items.length, 0);
 
-  // ===== Computed values (for return modals) =====
-  const isItemKhataChoice = !!(
-    selectedItemForReturn?.sale?.customerId &&
-    selectedItemForReturn.sale.paymentType !== 'INSTALLMENT'
-  );
-  const itemRefundAmount = selectedItemForReturn
-    ? returnQty * selectedItemForReturn.unitPrice
-    : 0;
-  const itemKhataCut = parseFloat(khataDeductAmount) || 0;
-  const itemCashPortion = Math.max(0, itemRefundAmount - itemKhataCut);
-  const itemKhataInvalid =
-    isItemKhataChoice &&
-    refundMethod === 'KHATA' &&
-    (itemKhataCut <= 0 || itemKhataCut > itemRefundAmount);
-
-  const isFullKhataChoice = !!(
-    selectedSaleForFullReturn?.customerId &&
-    selectedSaleForFullReturn.paymentType !== 'INSTALLMENT'
-  );
-  const fullRefundAmount = selectedSaleForFullReturn
-    ? selectedSaleForFullReturn.netTotal
-    : 0;
-  const fullKhataCut = parseFloat(fullKhataDeductAmount) || 0;
-  const fullCashPortion = Math.max(0, fullRefundAmount - fullKhataCut);
-  const fullKhataInvalid =
-    isFullKhataChoice &&
-    fullRefundMethod === 'KHATA' &&
-    (fullKhataCut <= 0 || fullKhataCut > fullRefundAmount);
-
-  const handleOpenReturnModal = (item: any) => {
-    setSelectedItemForReturn(item);
-    setReturnQty(item.qty);
-    setRefundMethod('KHATA');
-    setReturnMessage('');
-    // Default: the full refund amount will be deducted from khata
-    setKhataDeductAmount(String(item.qty * item.unitPrice));
-  };
-
-  const handleProcessItemReturn = async () => {
-    if (!selectedItemForReturn || returnQty <= 0) return;
-
-    const refundAmount = returnQty * selectedItemForReturn.unitPrice;
-
-    // Khata deduction amount (valid only for Deduct from Khata)
-    let deductAmount: number | undefined = undefined;
-    if (isItemKhataChoice && refundMethod === 'KHATA') {
-      deductAmount =
-        khataDeductAmount.trim() === '' ? refundAmount : parseFloat(khataDeductAmount);
-      if (!deductAmount || deductAmount <= 0 || deductAmount > refundAmount) {
-        alert(`Khata deduction amount must be between Rs. 1 and Rs. ${refundAmount.toFixed(2)}.`);
-        return;
-      }
-    }
-
-    try {
-      setLoadingItemId(selectedItemForReturn.id);
-      await returnSaleItem(selectedItemForReturn.id, returnQty, refundMethod, returnMessage, deductAmount);
-      setSelectedItemForReturn(null);
-    } catch (error: any) {
-      alert(error?.message || 'Failed to process item return');
-    } finally {
-      setLoadingItemId(null);
-    }
-  };
-
-  const handleOpenFullReturnModal = (sale: any) => {
-    setSelectedSaleForFullReturn(sale);
-    setFullRefundMethod('KHATA');
-    setFullReturnMessage('');
-    // Default: the full invoice amount will be deducted from khata
-    setFullKhataDeductAmount(String(sale.netTotal));
-  };
-
-  const handleProcessFullReturn = async () => {
-    if (!selectedSaleForFullReturn) return;
-
-    // Khata deduction amount (valid only for Deduct from Khata)
-    let deductAmount: number | undefined = undefined;
-    if (isFullKhataChoice && fullRefundMethod === 'KHATA') {
-      deductAmount =
-        fullKhataDeductAmount.trim() === '' ? fullRefundAmount : fullKhataCut;
-      if (!deductAmount || deductAmount <= 0 || deductAmount > fullRefundAmount) {
-        alert(`Khata deduction amount must be between Rs. 1 and Rs. ${fullRefundAmount.toFixed(2)}.`);
-        return;
-      }
-    }
-
-    try {
-      setLoadingSaleId(selectedSaleForFullReturn.id);
-      await returnSale(selectedSaleForFullReturn.id, fullRefundMethod, fullReturnMessage, deductAmount);
-      setSelectedSaleForFullReturn(null);
-    } catch (error: any) {
-      alert(error?.message || 'Failed to process full return');
-    } finally {
-      setLoadingSaleId(null);
-    }
-  };
-
-  // Reprint Receipt Handler
+  const [receipt, setReceipt] = useState<any>(null);
   const handlePrintReceipt = (sale: any) => {
-    const printWindow = window.open('', '_blank', 'width=400,height=600');
-    if (!printWindow) {
-      alert('Please allow popups for this website to print receipts.');
-      return;
-    }
-
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Invoice #${sale.invoiceNo}</title>
-          <style>
-            body {
-              font-family: 'Courier New', Courier, monospace;
-              font-size: 12px;
-              color: #000;
-              width: 58mm;
-              margin: 0;
-              padding: 5px;
-            }
-            .text-center { text-align: center; }
-            .font-bold { font-weight: bold; }
-            .flex { display: flex; justify-content: space-between; }
-            .border-b { border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px; }
-            table { width: 100%; border-collapse: collapse; margin-top: 5px; }
-            th, td { font-size: 11px; text-align: left; padding: 2px 0; }
-            th { border-bottom: 1px solid #000; }
-            .right { text-align: right; }
-            .mt-2 { margin-top: 8px; }
-          </style>
-        </head>
-        <body>
-          <div class="text-center border-b">
-            <h3 style="margin: 0; font-size: 14px;">STORE RECEIPT</h3>
-            <p style="margin: 2px 0;">Invoice #${sale.invoiceNo}</p>
-            <p style="margin: 2px 0; font-size: 10px;">${new Date(sale.createdAt).toLocaleString('en-GB')}</p>
-          </div>
-
-          <div class="border-b" style="font-size: 11px;">
-            <p style="margin: 2px 0;"><strong>Customer:</strong> ${sale.customer ? sale.customer.name : 'Walking Customer'}</p>
-            <p style="margin: 2px 0;"><strong>Payment:</strong> ${sale.paymentType}</p>
-          </div>
-
-          <table>
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th class="right">Qty</th>
-                <th class="right">Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sale.items
-        .map(
-          (item: any) => `
-                <tr>
-                  <td>${item.product.name}</td>
-                  <td class="right">${item.qty}</td>
-                  <td class="right">${item.totalPrice}</td>
-                </tr>
-              `
-        )
-        .join('')}
-            </tbody>
-          </table>
-
-          <div class="border-b mt-2"></div>
-
-          <div style="font-size: 11px;">
-            <div class="flex"><span>Subtotal:</span> <span>Rs. ${sale.subtotal}</span></div>
-            ${sale.discountAmount > 0 ? `<div class="flex"><span>Discount:</span> <span>-Rs. ${sale.discountAmount}</span></div>` : ''}
-            <div class="flex font-bold" style="font-size: 12px; margin-top: 4px;">
-              <span>Net Total:</span> <span>Rs. ${sale.netTotal}</span>
-            </div>
-          </div>
-
-          <div class="text-center mt-2" style="font-size: 10px; margin-top: 15px;">
-            <p>Thank you for your business!</p>
-            <p>Software Developed By FullStack</p>
-          </div>
-
-          <script>
-            window.onload = function() {
-              window.print();
-              window.close();
-            }
-          </script>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    const advancePaid = sale.installment?.payments?.[0]?.amountPaid ?? 0;
+    setReceipt({
+      invoiceNo: sale.invoiceNo,
+      createdAt: sale.createdAt,
+      customerName: sale.customer?.name,
+      paymentType: sale.paymentType,
+      subtotal: sale.subtotal,
+      discountAmount: sale.discountAmount,
+      netTotal: sale.netTotal,
+      advancePaid,
+      remainingAmount: sale.installment?.remainingAmount ??
+        (sale.paymentType === 'INSTALLMENT' ? Math.max(0, sale.netTotal - advancePaid) : 0),
+      items: sale.items.map((item: any) => ({
+        ...item, name: item.product.name, units: lineUnits(item)
+      })),
+    });
   };
 
   return (
     <div className="min-h-screen bg-slate-50 p-6 space-y-6">
+      {receipt && <ThermalReceipt completedSale={receipt} settings={settings} onClose={() => setReceipt(null)} />}
 
       {/* Page Header */}
       <div>
@@ -382,7 +236,7 @@ export default function SalesClient({ sales }: { sales: any[] }) {
                   {/* Full Return Button */}
                   <button
                     type="button"
-                    onClick={() => handleOpenFullReturnModal(sale)}
+                    onClick={() => open(sale)}
                     className="bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs px-3 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer font-medium"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> Full Return
@@ -409,7 +263,7 @@ export default function SalesClient({ sales }: { sales: any[] }) {
 
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="bg-white text-indigo-600 border border-indigo-200 px-1.5 py-0.5 rounded text-[10px] font-mono font-bold">
-                            Qty: {item.qty} {item.product.unit?.shortCode || 'm'}
+                            Qty: {lineUnits(item).text}
                           </span>
                           <span className="text-[11px] text-slate-500 font-mono">
                             @ Rs. {item.unitPrice}
@@ -437,7 +291,7 @@ export default function SalesClient({ sales }: { sales: any[] }) {
                         {item.qty > 0 ? (
                           <button
                             type="button"
-                            onClick={() => handleOpenReturnModal({ ...item, sale })}
+                            onClick={() => open(sale,item)}
                             className="bg-white hover:bg-amber-50 text-amber-600 border border-amber-200 text-[10px] px-2 py-0.5 rounded transition-all cursor-pointer flex items-center gap-1 ml-auto"
                           >
                             <RotateCcw className="w-3 h-3" /> Return
@@ -462,391 +316,85 @@ export default function SalesClient({ sales }: { sales: any[] }) {
                   </span>
                 )}
                 <span className="text-sm font-bold text-emerald-600">
-                  Net Paid: Rs. {sale.netTotal}
+                   {sale.paymentType === 'INSTALLMENT' ? 'Net Total' : 'Net Paid'}: Rs. {sale.netTotal.toLocaleString()}
                 </span>
+                {sale.paymentType === 'INSTALLMENT' && sale.installment && (
+                  <>
+                    <span className="font-semibold text-emerald-600">
+                      Advance Paid: Rs. {(sale.installment.payments?.[0]?.amountPaid ?? 0).toLocaleString()}
+                    </span>
+                    <span className="font-semibold text-amber-700">
+                      Balance Due: Rs. {sale.installment.remainingAmount.toLocaleString()}
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           ))
         )}
       </div>
 
-      {/* ====== ITEM-WISE RETURN MODAL ====== */}
-      {selectedItemForReturn && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in zoom-in-95">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl border border-slate-200/60 max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex justify-between items-center border-b border-slate-200/60 pb-3">
-              <div>
-                <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
-                  <div className="p-1.5 bg-amber-50 rounded-lg">
-                    <AlertTriangle className="w-4 h-4 text-amber-500" />
-                  </div>
-                  Return Item
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">Process item return and restock</p>
+      {active && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 backdrop-blur-sm">
+          <section role="dialog" aria-modal="true" aria-label="Return" className="max-h-[92vh] w-full max-w-md overflow-auto rounded-2xl bg-white p-5 text-sm text-slate-700 shadow-xl">
+            <header className="flex items-center justify-between mb-4">
+              <div><h2 className="font-bold text-xl text-slate-900">{item ? 'Return Item':'Full Return'}</h2>
+                #{sale.invoiceNo} · {sale.customer?.name || 'Walk-in'} · {sale.paymentType}</div>
+              <button aria-label="Close" disabled={busy} onClick={()=>setActive(null)}><X /></button>
+            </header>
+            <fieldset disabled={busy} className="space-y-3">
+              {item && <label className="block font-semibold">{item.product.name} · Rs. {item.unitPrice} per {lineUnits(item).code}
+                <span className="block font-normal">Return quantity (max {lineUnits(item).text})</span>
+                <input className={field} type="number" step="any" min="0" max={item.qty} value={qty}
+                  onChange={e=>{setQty(e.target.value);setDiscount('');setAmount('')}}/>
+              </label>}
+              <div className="bg-slate-50 rounded-xl p-3 space-y-1">
+                <div className="flex justify-between">{sale.returns?.length ? "Remaining invoice discount" : "Checkout discount"} <b>Rs. {sale.discountAmount.toLocaleString()}</b></div>
+                {base && <>
+                  <div className="flex justify-between">Return before discount <b>{money(base.gross)}</b></div>
+                </>}
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedItemForReturn(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-all cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Item Details */}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/60 space-y-1 text-xs">
-              <p className="font-bold text-slate-800 text-sm">{selectedItemForReturn.product.name}</p>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Available to Return:</span>
-                <span className="text-indigo-600 font-mono font-bold">
-                  {selectedItemForReturn.qty} {selectedItemForReturn.product.unit?.shortCode || 'm'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Unit Price:</span>
-                <span className="text-slate-700 font-mono">Rs. {selectedItemForReturn.unitPrice}</span>
-              </div>
-            </div>
-
-            {/* Quantity Input */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1">
-                Return Quantity ({selectedItemForReturn.product.unit?.shortCode || 'm'}):
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                max={selectedItemForReturn.qty}
-                value={returnQty}
-                onChange={(e) => {
-                  const q = parseFloat(e.target.value) || 0;
-                  setReturnQty(q);
-                  // If the khata deduction exceeds the new refund amount, auto-clamp it
-                  const newRefund = q * selectedItemForReturn.unitPrice;
-                  if ((parseFloat(khataDeductAmount) || 0) > newRefund) {
-                    setKhataDeductAmount(String(newRefund));
-                  }
-                }}
-                className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2 text-sm text-slate-800 font-mono focus:outline-none focus:border-amber-400 transition-all"
-              />
-            </div>
-
-            {/* INSTALLMENT sale info — no choice is required; khata is adjusted directly */}
-            {selectedItemForReturn.sale?.customerId && selectedItemForReturn.sale?.paymentType === 'INSTALLMENT' && (
-              <p className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200/60 rounded-lg px-2.5 py-1.5">
-                📋 This is an <b>Installment Khata</b> sale — when returned, the khata balance will be <b>reduced automatically</b>.
-              </p>
-            )}
-
-            {/* Refund method — only for CASH sales and khata customers (not INSTALLMENT) */}
-            {isItemKhataChoice && (
-              <div className="space-y-1.5 pt-1 border-t border-slate-200/60">
-                <label className="block text-xs font-semibold text-slate-700">Refund Method (Khata Customer):</label>
-
-                {/* Current khata balance hint */}
-                {selectedItemForReturn.sale?.customer && (
-                  <p className="text-[10px] text-slate-500 bg-slate-50 border border-slate-200/60 rounded-lg px-2.5 py-1.5">
-                    <b>{selectedItemForReturn.sale.customer.name}</b> current khata balance:{' '}
-                    <b className="text-amber-600 font-mono">
-                      Rs. {(selectedItemForReturn.sale.customer.totalDue || 0).toLocaleString()}
-                    </b>
-                  </p>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setRefundMethod('KHATA')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${refundMethod === 'KHATA'
-                      ? 'bg-indigo-50 border-indigo-500 text-indigo-700 shadow-sm'
-                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                  >
-                    Deduct from Khata
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRefundMethod('CASH')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${refundMethod === 'CASH'
-                      ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                  >
-                    Pay Cash Refund
-                  </button>
+              {base && base.max > base.min && <label className="block">Discount to subtract from refund (Rs.)
+                <input className={field} type="number" min={base.min/100} max={base.max/100} step="0.01"
+                  value={discount} placeholder="0"
+                  onChange={e=>{setDiscount(e.target.value);setAmount('')}}/>
+                <span className="text-xs text-slate-500">Enter 0 to deduct nothing. Maximum {money(base.max)}. </span>
+                <button className="text-indigo-600 font-semibold" onClick={()=>{setDiscount('');setAmount('')}}>No deduction</button>
+                <button type="button" className="ml-3 text-indigo-600 font-semibold" onClick={()=>{setDiscount(String(base.max/100));setAmount('')}}>Use maximum</button>
+              </label>}
+              {adjusted && !sale.installment && adjusted.limit > 0 && <>
+                <div className="flex justify-between">Current khata <b>{money(adjusted.due)}</b></div>
+                <div className="flex gap-2">
+                  {['Pay Cash Refund','Deduct from Khata'].map((t,i)=>
+                    <button key={t} aria-pressed={khata===!!i} className={'flex-1 p-2 rounded-xl border font-semibold '+(khata===!!i?'bg-indigo-50 text-indigo-700 border-indigo-500':'border-slate-200')}
+                      onClick={()=>{setKhata(!!i);setAmount('')}}>{t}</button>)}
                 </div>
-
-                {/* Deduct from Khata → Amount + Message */}
-                {refundMethod === 'KHATA' && (
-                  <div className="space-y-2.5">
-                    {/* Khata deduction amount */}
-                    <div>
-                      <div className="flex justify-between items-center mb-1">
-                        <label className="block text-xs font-semibold text-slate-600">
-                          How much to deduct from khata? (Rs.):
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setKhataDeductAmount(String(itemRefundAmount))}
-                          className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md transition-all cursor-pointer"
-                        >
-                          Full Rs. {itemRefundAmount.toFixed(0)}
-                        </button>
-                      </div>
-                      <input
-                        type="number"
-                        step="1"
-                        min="1"
-                        max={itemRefundAmount}
-                        value={khataDeductAmount}
-                        onChange={(e) => setKhataDeductAmount(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2 text-sm text-slate-800 font-mono focus:outline-none focus:border-indigo-400 transition-all"
-                      />
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        Total refund <b className="font-mono">Rs. {itemRefundAmount.toFixed(0)}</b> — of this, {' '}
-                        <b className="text-indigo-600 font-mono">Rs. {itemKhataCut.toFixed(0)}</b> will be deducted from khata
-                        {itemCashPortion > 0 && (
-                          <>, <b className="text-emerald-600 font-mono">Rs. {itemCashPortion.toFixed(0)}</b> will be paid in cash</>
-                        )}
-                      </p>
-                    </div>
-
-                    {itemKhataInvalid && (
-                      <p className="text-[10px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                        ⚠️ Amount must be between Rs. 1 and Rs. {itemRefundAmount.toFixed(2)}
-                      </p>
-                    )}
-
-                    {/* Message input */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Message (for khata history):
-                      </label>
-                      <input
-                        type="text"
-                        value={returnMessage}
-                        onChange={(e) => setReturnMessage(e.target.value)}
-                        placeholder="e.g. Suit was not to my liking, adjust from khata"
-                        className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2 text-sm text-slate-800 focus:outline-none focus:border-indigo-400 transition-all"
-                      />
-                    </div>
-                  </div>
-                )}
+                {khata && <label className="block">Khata deduction (max {money(adjusted.limit)})
+                  <input className={field} type="number" step="0.01" min="0.01" max={adjusted.limit/100}
+                    value={amount} placeholder={String(adjusted.limit/100)} onChange={e=>setAmount(e.target.value)}/>
+                </label>}
+              </>}
+              {sale.installment && <p>This bill’s unpaid balance is reduced first. Any excess is payable in cash.</p>}
+              {(sale.installment || (khata && adjusted?.limit)) ? <input className={field} aria-label="Khata note" placeholder="Optional khata history note" value={note} onChange={e=>setNote(e.target.value)}/> : null}
+              {problem && <p role="alert" className="text-rose-600">{problem}</p>}
+              {q && q.extra > 0 && <div role="alert" className="bg-amber-50 text-amber-900 p-3 rounded-xl">Refund exceeds the remaining net bill by <b>{money(q.extra)}</b>. This is an extra payment by the shop.</div>}
+              {q && <div className="rounded-xl p-3 space-y-1 bg-emerald-50 text-emerald-900" aria-live="polite">
+                <div className="flex justify-between">Discount deducted <b>− {money(q.discount)}</b></div>
+                <div className="flex justify-between font-bold text-base">Total refund <span>{money(q.refund)}</span></div>
+                <div className="flex justify-between">Deduct from khata <b>{money(q.cut)}</b></div>
+                <div className="flex justify-between font-bold">Pay in cash <span>{money(q.cash)}</span></div>
+                {!q.full && <div className="flex justify-between">Discount left on bill <b>{money(q.remainingDiscount)}</b></div>}
+                <div className="border-t border-emerald-200 pt-2 flex justify-between">Remaining bill total <b>{money(q.net)}</b></div>
+                {sale.customer && <div className="flex justify-between">Overall khata after return <b>{money(q.due-q.cut)}</b></div>}
+              </div>}
+              <div className="flex gap-2">
+                <button disabled={!q || busy} className="flex-1 bg-amber-500 rounded-xl p-3 font-bold text-white disabled:opacity-50" onClick={confirmReturn}>{busy?'Processing…':'Confirm Return'}</button>
+                <button className="p-3 bg-slate-100 rounded-xl" onClick={()=>setActive(null)}>Cancel</button>
               </div>
-            )}
-
-            {/* Refund Amount Summary */}
-            <div className="bg-amber-50/50 border border-amber-200/60 p-2.5 rounded-xl text-xs font-mono space-y-1">
-              <div className="flex justify-between">
-                <span className="text-amber-700 font-medium">Total Refund:</span>
-                <span className="font-bold text-amber-700">Rs. {itemRefundAmount.toFixed(2)}</span>
-              </div>
-              {isItemKhataChoice && refundMethod === 'KHATA' && (
-                <>
-                  <div className="flex justify-between">
-                    <span className="text-indigo-700 font-medium">Deducted from Khata:</span>
-                    <span className="font-bold text-indigo-700">Rs. {itemKhataCut.toFixed(2)}</span>
-                  </div>
-                  {itemCashPortion > 0 && (
-                    <div className="flex justify-between">
-                      <span className="text-emerald-700 font-medium">Cash Refund:</span>
-                      <span className="font-bold text-emerald-700">Rs. {itemCashPortion.toFixed(2)}</span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Actions */}
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                disabled={
-                  loadingItemId === selectedItemForReturn.id ||
-                  returnQty <= 0 ||
-                  returnQty > selectedItemForReturn.qty ||
-                  itemKhataInvalid
-                }
-                onClick={handleProcessItemReturn}
-                className="flex-1 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 text-white font-semibold py-2.5 rounded-xl text-xs transition-all shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                {loadingItemId === selectedItemForReturn.id && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                {loadingItemId === selectedItemForReturn.id ? 'Processing...' : 'Confirm Return'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedItemForReturn(null)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ====== FULL RETURN MODAL ====== */}
-      {selectedSaleForFullReturn && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in zoom-in-95">
-          <div className="bg-white rounded-2xl p-6 w-full max-w-sm space-y-4 shadow-2xl border border-slate-200/60 max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex justify-between items-center border-b border-slate-200/60 pb-3">
-              <div>
-                <h3 className="font-bold text-slate-800 text-lg flex items-center gap-2">
-                  <div className="p-1.5 bg-rose-50 rounded-lg">
-                    <AlertTriangle className="w-4 h-4 text-rose-500" />
-                  </div>
-                  Full Invoice Return
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">Return entire invoice #{selectedSaleForFullReturn.invoiceNo}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedSaleForFullReturn(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-all cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Sale Details Summary */}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/60 space-y-1 text-xs">
-              <p className="font-bold text-slate-800">Customer: {selectedSaleForFullReturn.customer ? selectedSaleForFullReturn.customer.name : 'Walking Customer'}</p>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Total Items:</span>
-                <span className="text-slate-700 font-mono">{selectedSaleForFullReturn.items.length} items</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Net Invoice Amount:</span>
-                <span className="text-emerald-600 font-mono font-bold">Rs. {selectedSaleForFullReturn.netTotal}</span>
-              </div>
-            </div>
-
-            {/* Refund Method Selection for Khata Customers on Full Return */}
-            {isFullKhataChoice && (
-              <div className="space-y-1.5 pt-1 border-t border-slate-200/60">
-                <label className="block text-xs font-semibold text-slate-700">Full Return Refund Method (Khata Customer):</label>
-
-                {/* Khata balance hint — same as in the single-item modal */}
-                {selectedSaleForFullReturn.customer && (
-                  <p className="text-[10px] text-slate-500 bg-slate-50 border border-slate-200/60 rounded-lg px-2.5 py-1.5">
-                    <b>{selectedSaleForFullReturn.customer.name}</b> current khata balance:{' '}
-                    <b className="text-amber-600 font-mono">
-                      Rs. {(selectedSaleForFullReturn.customer.totalDue || 0).toLocaleString()}
-                    </b>
-                  </p>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setFullRefundMethod('KHATA')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${fullRefundMethod === 'KHATA'
-                      ? 'bg-indigo-50 border-indigo-500 text-indigo-700 shadow-sm'
-                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                  >
-                    Deduct from Khata
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFullRefundMethod('CASH')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${fullRefundMethod === 'CASH'
-                      ? 'bg-emerald-50 border-emerald-500 text-emerald-700'
-                      : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                  >
-                    Pay Cash Refund
-                  </button>
-                </div>
-
-                {/* Deduct from Khata → Amount + Message */}
-                {fullRefundMethod === 'KHATA' && (
-                  <div className="space-y-2.5">
-                    {/* Khata deduction amount */}
-                    <div>
-                      <div className="flex justify-between items-center mb-1">
-                        <label className="block text-xs font-semibold text-slate-600">
-                          How much to deduct from khata? (Rs.):
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setFullKhataDeductAmount(String(fullRefundAmount))}
-                          className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md transition-all cursor-pointer"
-                        >
-                          Full Rs. {fullRefundAmount.toFixed(0)}
-                        </button>
-                      </div>
-                      <input
-                        type="number"
-                        step="1"
-                        min="1"
-                        max={fullRefundAmount}
-                        value={fullKhataDeductAmount}
-                        onChange={(e) => setFullKhataDeductAmount(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2 text-sm text-slate-800 font-mono focus:outline-none focus:border-indigo-400 transition-all"
-                      />
-                      <p className="text-[10px] text-slate-400 mt-1">
-                        Total refund <b className="font-mono">Rs. {fullRefundAmount.toFixed(0)}</b> — of this,{' '}
-                        <b className="text-indigo-600 font-mono">Rs. {fullKhataCut.toFixed(0)}</b> will be deducted from khata
-                        {fullCashPortion > 0 && (
-                          <>, <b className="text-emerald-600 font-mono">Rs. {fullCashPortion.toFixed(0)}</b> will be paid in cash</>
-                        )}
-                      </p>
-                    </div>
-
-                    {fullKhataInvalid && (
-                      <p className="text-[10px] text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
-                        ⚠️ Amount must be between Rs. 1 and Rs. {fullRefundAmount.toFixed(2)}
-                      </p>
-                    )}
-
-                    {/* Message input */}
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-600 mb-1">
-                        Message (for khata history):
-                      </label>
-                      <input
-                        type="text"
-                        value={fullReturnMessage}
-                        onChange={(e) => setFullReturnMessage(e.target.value)}
-                        placeholder="e.g. Full return, adjust from khata"
-                        className="w-full bg-slate-50 border border-slate-200/60 rounded-xl px-4 py-2 text-sm text-slate-800 focus:outline-none focus:border-indigo-400 transition-all"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Actions */}
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                disabled={loadingSaleId === selectedSaleForFullReturn.id || fullKhataInvalid}
-                onClick={handleProcessFullReturn}
-                className="flex-1 bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-600 text-white font-semibold py-2.5 rounded-xl text-xs transition-all shadow-lg flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-              >
-                {loadingSaleId === selectedSaleForFullReturn.id && (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                )}
-                {loadingSaleId === selectedSaleForFullReturn.id ? 'Processing...' : 'Confirm Full Return'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedSaleForFullReturn(null)}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-600 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
+            </fieldset>
+          </section>
         </div>
       )}
     </div>
-  );
+  )
 }

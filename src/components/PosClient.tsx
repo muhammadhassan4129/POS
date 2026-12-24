@@ -1,7 +1,9 @@
 'use client';
 
+import { saleUnits } from '../lib/saleUnits';
 import { useState, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import ThermalReceipt from './ThermalReceipt';
+import ManualReceiptModal from './ManualReceiptModal';
 import { createSale, addCustomerQuick } from '@/app/actions/pos';
 
 import {
@@ -23,228 +25,21 @@ import {
   Package,
 } from 'lucide-react';
 
-// ==========================================
-// 80MM THERMAL RECEIPT STYLES
-// ==========================================
-
-
-const RECEIPT_CSS = `
-  #thermal-receipt-container,
-  #thermal-receipt-container * {
-    box-sizing: border-box;
-    color: #000000;
-    text-shadow: none;
-    box-shadow: none;
-  }
-
-  #thermal-receipt-container {
-    display: block;
-    width: 64mm;
-    max-width: 100%;
-    margin: 0 auto;
-    padding: 1.5mm 2mm;
-    background: #ffffff;
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1.2;
-    font-variant-numeric: tabular-nums;
-    overflow: visible;
-  }
-
-  #thermal-receipt-container h2,
-  #thermal-receipt-container p {
-    margin: 0;
-  }
-
-  .receipt-header {
-    text-align: center;
-    padding: 1mm 0 1.5mm;
-  }
-
-  #thermal-receipt-container .receipt-shop-name {
-    font-size: 19px;
-    font-weight: 700;
-    line-height: 1.15;
-    text-align: center;
-    text-transform: uppercase;
-    margin-bottom: 4px;
-    overflow-wrap: anywhere;
-  }
-
-  #thermal-receipt-container .receipt-shop-info {
-    font-size: 11px;
-    font-weight: 500;
-    line-height: 1.2;
-    text-align: center;
-    margin: 1px 0;
-    overflow-wrap: anywhere;
-  }
-
-  .receipt-title {
-    font-size: 13px;
-    font-weight: 700;
-    text-align: center;
-    padding: 3px 0;
-    margin-bottom: 4px;
-    border-top: 1px dashed #000000;
-    border-bottom: 1px dashed #000000;
-  }
-
-  .receipt-details {
-    margin-bottom: 4px;
-  }
-
-  .receipt-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 4px;
-    margin: 2px 0;
-    font-size: 11px;
-    font-weight: 500;
-  }
-
-  .receipt-row > span:first-child {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .receipt-row > span:last-child {
-    text-align: right;
-    max-width: 65%;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    font-weight: 700;
-  }
-
-  .receipt-divider {
-    border: none;
-    border-top: 1px dashed #000000;
-    margin: 4px 0;
-  }
-
-  .receipt-table {
-    width: 100%;
-    table-layout: fixed;
-    border-collapse: collapse;
-    border-spacing: 0;
-    font-size: 11px;
-  }
-
-  .receipt-table thead th {
-    padding: 3px 0;
-    font-size: 11px;
-    font-weight: 700;
-    border-top: 1px solid #000000;
-    border-bottom: 1px solid #000000;
-  }
-
-  .receipt-table tbody td {
-    padding: 3px 0;
-    font-size: 11px;
-    font-weight: 600;
-    vertical-align: top;
-    border-bottom: 1px dashed #000000;
-    overflow-wrap: anywhere;
-  }
-
-  .receipt-item-name {
-    font-size: 12px;
-    font-weight: 700;
-    line-height: 1.15;
-    padding-right: 3px;
-    overflow-wrap: anywhere;
-  }
-
-  .receipt-item-rate {
-    font-size: 10px;
-    font-weight: 500;
-    line-height: 1.15;
-    margin-top: 1px;
-    overflow-wrap: anywhere;
-  }
-
-  .receipt-totals {
-    padding-top: 3px;
-  }
-
-  .receipt-net-total {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 4px;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.2;
-    padding: 4px 0;
-    margin: 4px 0;
-    border-top: 1.5px solid #000000;
-    border-bottom: 1.5px solid #000000;
-  }
-
-  .receipt-net-total > span:last-child {
-    text-align: right;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .receipt-payment-row {
-    font-size: 11px;
-    font-weight: 600;
-    margin: 3px 0;
-  }
-
-  .receipt-balance {
-    font-size: 12px;
-    font-weight: 700;
-    padding: 3px 0;
-    margin-top: 3px;
-    border-top: 1px dashed #000000;
-  }
-
-  .receipt-payment-status {
-    font-size: 12px;
-    font-weight: 700;
-    text-align: center;
-    border: 1px solid #000000;
-    padding: 3px 2px;
-    margin: 4px 0;
-  }
-
-  .receipt-footer {
-    text-align: center;
-    border-top: 1px dashed #000000;
-    padding-top: 4px;
-    padding-bottom: 2mm;
-    margin-top: 4px;
-    overflow-wrap: anywhere;
-  }
-
-  #thermal-receipt-container .receipt-footer-message {
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1.2;
-  }
-
-  #thermal-receipt-container .receipt-footer-visit {
-    font-size: 10px;
-    font-weight: 500;
-    margin-top: 2px;
-  }
-
-  @media print {
-    .receipt-header,
-    .receipt-table tr,
-    .receipt-net-total,
-    .receipt-payment-status,
-    .receipt-footer {
-      break-inside: avoid;
-      page-break-inside: avoid;
-    }
-  }
-`;
-
+function checkoutLabel(c: {
+  name: string;
+  fname?: string | null;
+  village?: string | null;
+  phone?: string | null;
+}) {
+  const father = c.fname?.trim();
+  const phone = c.phone?.trim();
+  return [
+    c.name.trim(),
+    father && `Father: ${father}`,
+    c.village?.trim(),
+    phone && `(${phone})`,
+  ].filter(Boolean).join(' · ');
+}
 
 export default function PosClient({
   products,
@@ -270,9 +65,10 @@ export default function PosClient({
   const [custPhone, setCustPhone] = useState('');
 
   const [completedSale, setCompletedSale] = useState<any>(null);
+  const [isManualReceiptOpen, setIsManualReceiptOpen] = useState(false);
 
   const [isCheckingOut, setIsCheckingOut] = useState(false);
-  const [isPrinting, setIsPrinting] = useState(false);
+
   const [cartLoaded, setCartLoaded] = useState(false);
 
   // ==========================================
@@ -321,222 +117,11 @@ export default function PosClient({
   };
 
   // ==========================================
-  // THERMAL RECEIPT PRINT FUNCTION
-  // ==========================================
-
-  const handlePrintReceipt = async () => {
-    if (isPrinting) return;
-
-    const receipt = document.getElementById(
-      'thermal-receipt-container'
-    );
-
-    if (!receipt) {
-      alert('Receipt not found!');
-      return;
-    }
-
-    setIsPrinting(true);
-
-    // Remove previous printing frame
-    document.getElementById('pos-print-frame')?.remove();
-
-    // Create separate printing frame
-    const iframe = document.createElement('iframe');
-
-    iframe.id = 'pos-print-frame';
-    iframe.title = 'Thermal Receipt Print';
-
-    iframe.style.position = 'fixed';
-    iframe.style.left = '-10000px';
-    iframe.style.top = '0';
-    iframe.style.width = '80mm';
-    iframe.style.height = '100vh';
-    iframe.style.border = 'none';
-
-    document.body.appendChild(iframe);
-
-    const printWindow = iframe.contentWindow;
-    const printDocument = iframe.contentDocument;
-
-    if (!printWindow || !printDocument) {
-      iframe.remove();
-      setIsPrinting(false);
-      alert('Unable to initialize printing.');
-      return;
-    }
-
-    const cleanup = () => {
-      iframe.remove();
-      setIsPrinting(false);
-    };
-
-    try {
-      // Independent HTML document
-      printDocument.open();
-
-      printDocument.write(`
-        <!DOCTYPE html>
-        <html lang="en">
-          <head>
-            <meta charset="UTF-8" />
-
-            <meta
-              name="viewport"
-              content="width=device-width, initial-scale=1"
-            />
-
-            <title>Sales Receipt</title>
-
-            <style>
-              @page {
-                size: auto;
-                margin: 0;
-              }
-
-              html, body {
-                width: 100%;
-                height: auto;
-                min-height: 0;
-                margin: 0;
-                padding: 0;
-                background: #ffffff;
-                color: #000000;
-                overflow: visible;
-                font-family: Arial, Helvetica, sans-serif;
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-              }
-
-              * {
-                box-sizing: border-box;
-              }
-
-              ${RECEIPT_CSS}
-
-              @media print {
-                #thermal-receipt-container {
-                  display: block !important;
-                  position: static !important;
-                  width: 64mm !important;
-                  max-width: 100% !important;
-                  height: auto !important;
-                  margin: 0 auto 0 0 !important;
-                  padding: 1.5mm 2mm !important;
-                  visibility: visible !important;
-                  background: #ffffff !important;
-                  color: #000000 !important;
-                  overflow: visible !important;
-                }
-
-                #thermal-receipt-container * {
-                  visibility: visible !important;
-                  color: #000000 !important;
-                  opacity: 1 !important;
-                  text-shadow: none !important;
-                }
-              }
-            </style>
-          </head>
-
-          <body></body>
-        </html>
-      `);
-
-      printDocument.close();
-
-      // Copy only receipt content
-      const receiptClone = printDocument.importNode(
-        receipt,
-        true
-      );
-
-      printDocument.body.appendChild(receiptClone);
-
-      // Wait for fonts and rendering
-      await printDocument.fonts.ready;
-
-      await new Promise<void>((resolve) => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => resolve());
-        });
-      });
-
-      // Verify receipt has content before printing
-      if (!printDocument.body.textContent?.trim()) {
-        throw new Error('Receipt content is empty.');
-      }
-
-      // Cleanup after print dialog closes
-      printWindow.addEventListener(
-        'afterprint',
-        () => {
-          setTimeout(cleanup, 500);
-        },
-        { once: true }
-      );
-
-      // Measure the receipt at the exact width used for printing.
-      receiptClone.style.width = '64mm';
-      receiptClone.style.maxWidth = '64mm';
-      receiptClone.style.margin = '0';
-      receiptClone.style.boxSizing = 'border-box';
-
-      const heightPx = Math.max(
-        receiptClone.scrollHeight,
-        receiptClone.getBoundingClientRect().height
-      );
-      if (!Number.isFinite(heightPx) || heightPx <= 0) {
-        throw new Error('Unable to measure receipt height.');
-      }
-
-      // CSS uses 96 pixels per inch. Allow 3mm for rounding/feed.
-      const heightMm = Math.ceil(heightPx * 25.4 / 96) + 3;
-      const pageStyle = printDocument.createElement('style');
-      pageStyle.textContent = `
-        @page {
-          size: 80mm ${heightMm}mm;
-          margin: 0;
-        }
-        @media print {
-          html, body {
-            margin: 0 !important;
-            padding: 0 !important;
-            min-height: 0 !important;
-            height: auto !important;
-          }
-          #thermal-receipt-container {
-            width: 64mm !important;
-            max-width: 64mm !important;
-            margin: 0 !important;
-            height: auto !important;
-            min-height: 0 !important;
-          }
-        }
-      `;
-      printDocument.head.appendChild(pageStyle);
-      console.info('Requested receipt paper size:', `80 x ${heightMm} mm`);
-
-      printWindow.focus();
-      printWindow.print();
-
-      // Fallback allows printing again if afterprint is missed
-      setIsPrinting(false);
-
-    } catch (error) {
-      console.error('Receipt printing failed:', error);
-
-      cleanup();
-
-      alert(
-        'Receipt printing failed. Please try again.'
-      );
-    }
-  };
-
-  // ==========================================
   // CART FUNCTIONS
   // ==========================================
+
+  const cartUnits = (item: any) => saleUnits(item.qty,
+    products.find(p => p.id === item.productId)?.unit ?? { shortCode: item.unitCode });
 
   const addToCart = (product: any) => {
     const unitPrice = Number(product.salePrice);
@@ -707,7 +292,7 @@ export default function PosClient({
       setCompletedSale({
         ...res,
 
-        items: cart.map((item) => ({ ...item })),
+        items: cart.map((item, index) => ({ ...item, units: res.receiptUnits[index] })),
 
         customerName:
           customers.find(
@@ -747,6 +332,8 @@ export default function PosClient({
   // FILTER PRODUCTS
   // ==========================================
 
+  const checkoutCustomer = customers.find(c => c.id === selectedCustomer);
+
   const filteredProducts = products.filter(
     (p) =>
       String(p.name || '')
@@ -762,7 +349,7 @@ export default function PosClient({
 
       {/* Receipt preview styles */}
 
-      <style jsx global>{RECEIPT_CSS}</style>
+
 
       {/* PAGE HEADER */}
 
@@ -780,18 +367,11 @@ export default function PosClient({
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div className="bg-white px-4 py-2 rounded-xl shadow-sm border border-slate-200/60">
+          <div className="flex items-center gap-3 flex-wrap justify-end">
+            <button type="button" disabled={isCheckingOut || !!completedSale || isCustomerModalOpen} onClick={() => setIsManualReceiptOpen(true)} className="flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:opacity-50">
+              <Printer className="w-4 h-4" /> Manual Receipt
+            </button>
 
-              <span className="text-xs text-slate-500">
-                Today's Sales
-              </span>
-
-              <p className="text-sm font-bold text-emerald-600">
-                Rs. 12,450
-              </p>
-
-            </div>
           </div>
 
         </div>
@@ -887,6 +467,7 @@ export default function PosClient({
 
                       <p className="font-bold text-indigo-600 text-sm">
                         Rs. {formatAmount(p.salePrice)}
+                        {saleUnits(1,p.unit).detail && <span className="block text-xs font-normal">per {saleUnits(1,p.unit).code} ({saleUnits(1,p.unit).detail})</span>}
                       </p>
 
                       <span
@@ -1001,7 +582,8 @@ export default function PosClient({
                         <p className="text-[11px] text-slate-500 font-mono">
                           Rs. {formatAmount(item.unitPrice)}
                           {' / '}
-                          {item.unitCode}
+                          {cartUnits(item).code}
+                          {cartUnits(item).detail && <span className="block text-indigo-600">{cartUnits(item).text}</span>}
                         </p>
 
                       </div>
@@ -1088,7 +670,7 @@ export default function PosClient({
 
               <div>
 
-                <label className="text-xs font-medium text-slate-600 mb-1.5 flex items-center gap-1.5">
+                <label htmlFor="checkout-customer" className="text-xs font-medium text-slate-600 mb-1.5 flex items-center gap-1.5">
 
                   <Users className="w-3.5 h-3.5" />
                   Customer
@@ -1097,12 +679,12 @@ export default function PosClient({
 
                 <div className="flex gap-2">
 
-                  <select
+                  <select id="checkout-customer"
                     value={selectedCustomer}
                     onChange={(e) =>
                       setSelectedCustomer(e.target.value)
                     }
-                    className="flex-1 bg-slate-50 border border-slate-200/60 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
+                    className="min-w-0 flex-1 truncate bg-slate-50 border border-slate-200/60 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100"
                   >
 
                     <option value="">
@@ -1110,12 +692,7 @@ export default function PosClient({
                     </option>
 
                     {customers.map((c) => (
-                      <option key={c.id} value={c.id}>
-
-                        {c.name}{' '}
-                        {c.phone ? `(${c.phone})` : ''}
-
-                      </option>
+                      <option key={c.id} value={c.id}>{checkoutLabel(c)}</option>
                     ))}
 
                   </select>
@@ -1135,6 +712,11 @@ export default function PosClient({
 
                 </div>
 
+                {checkoutCustomer && (checkoutCustomer.fname?.trim() || checkoutCustomer.village?.trim()) && (
+                  <p aria-live="polite" className="mt-1.5 text-xs leading-5 text-slate-600 [overflow-wrap:anywhere]">
+                    {checkoutLabel(checkoutCustomer)}
+                  </p>
+                )}
               </div>
 
               {/* PAYMENT METHOD */}
@@ -1407,433 +989,19 @@ export default function PosClient({
           PROFESSIONAL THERMAL RECEIPT
       ========================================== */}
 
-      {completedSale &&
-        createPortal(
-
-          <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-
-            <div className="bg-white rounded-2xl p-5 w-full max-w-sm max-h-[90vh] overflow-y-auto shadow-2xl">
-
-              {/* RECEIPT START */}
-
-              <div id="thermal-receipt-container">
-
-                {/* STORE HEADER */}
-
-                <div className="receipt-header">
-
-                  <h2 className="receipt-shop-name">
-
-                    {settings?.storeName ||
-                      'FABRIC POS SHOP'}
-
-                  </h2>
-
-                  {settings?.address && (
-
-                    <p className="receipt-shop-info">
-
-                      {settings.address}
-
-                    </p>
-
-                  )}
-
-                  {settings?.phone && (
-
-                    <p className="receipt-shop-info">
-
-                      Tel: {settings.phone}
-
-                    </p>
-
-                  )}
-
-                </div>
-
-                {/* RECEIPT TITLE */}
-
-                <div className="receipt-title">
-
-                  SALES RECEIPT
-
-                </div>
-
-                {/* INVOICE DETAILS */}
-
-                <div className="receipt-details">
-
-                  <div className="receipt-row">
-
-                    <span>Invoice #:</span>
-
-                    <span>
-                      #{completedSale.invoiceNo}
-                    </span>
-
-                  </div>
-
-                  <div className="receipt-row">
-
-                    <span>Date:</span>
-
-                    <span>
-
-                      {new Date(
-                        completedSale.createdAt ||
-                          completedSale.receiptDate
-                      ).toLocaleDateString('en-GB')}
-
-                    </span>
-
-                  </div>
-
-                  <div className="receipt-row">
-
-                    <span>Time:</span>
-
-                    <span>
-
-                      {new Date(
-                        completedSale.createdAt ||
-                          completedSale.receiptDate
-                      ).toLocaleTimeString('en-PK', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: true,
-                      })}
-
-                    </span>
-
-                  </div>
-
-                  <div className="receipt-row">
-
-                    <span>Customer:</span>
-
-                    <span>
-
-                      {completedSale.customerName ||
-                        'Walk-in Customer'}
-
-                    </span>
-
-                  </div>
-
-                  <div className="receipt-row">
-
-                    <span>Payment:</span>
-
-                    <span>
-
-                      {completedSale.paymentType ===
-                      'INSTALLMENT'
-                        ? 'UDHAAR / KHATA'
-                        : 'CASH'}
-
-                    </span>
-
-                  </div>
-
-                </div>
-
-                {/* PRODUCT ITEMS */}
-
-                <table className="receipt-table">
-
-                  <thead>
-
-                    <tr>
-
-                      <th
-                        style={{
-                          width: '45%',
-                          textAlign: 'left',
-                        }}
-                      >
-                        ITEM
-                      </th>
-
-                      <th
-                        style={{
-                          width: '20%',
-                          textAlign: 'center',
-                        }}
-                      >
-                        QTY
-                      </th>
-
-                      <th
-                        style={{
-                          width: '35%',
-                          textAlign: 'right',
-                        }}
-                      >
-                        AMOUNT
-                      </th>
-
-                    </tr>
-
-                  </thead>
-
-                  <tbody>
-
-                    {completedSale.items.map((it: any) => (
-
-                      <tr key={it.productId}>
-
-                        <td>
-
-                          <div className="receipt-item-name">
-
-                            {it.name}
-
-                          </div>
-
-                          <div className="receipt-item-rate">
-
-                            Rs. {formatAmount(it.unitPrice)}
-                            /{it.unitCode}
-
-                          </div>
-
-                        </td>
-
-                        <td
-                          style={{
-                            textAlign: 'center',
-                          }}
-                        >
-
-                          {it.qty} {it.unitCode}
-
-                        </td>
-
-                        <td
-                          style={{
-                            textAlign: 'right',
-                          }}
-                        >
-
-                          {formatAmount(it.totalPrice)}
-
-                        </td>
-
-                      </tr>
-
-                    ))}
-
-                  </tbody>
-
-                </table>
-
-                {/* TOTALS */}
-
-                <div className="receipt-totals">
-
-                  <div className="receipt-row">
-
-                    <span>Total Items:</span>
-
-                    <span>
-                      {completedSale.items.length}
-                    </span>
-
-                  </div>
-
-                  <div className="receipt-row">
-
-                    <span>Subtotal:</span>
-
-                    <span>
-
-                      Rs. {formatAmount(completedSale.subtotal)}
-
-                    </span>
-
-                  </div>
-
-                  {Number(completedSale.discountAmount) > 0 && (
-
-                    <div className="receipt-row">
-
-                      <span>Discount:</span>
-
-                      <span>
-
-                        -Rs.{' '}
-                        {formatAmount(
-                          completedSale.discountAmount
-                        )}
-
-                      </span>
-
-                    </div>
-
-                  )}
-
-                  {/* NET TOTAL */}
-
-                  <div className="receipt-net-total">
-
-                    <span>NET TOTAL</span>
-
-                    <span>
-
-                      Rs. {formatAmount(completedSale.netTotal)}
-
-                    </span>
-
-                  </div>
-
-                  {/* NORMAL CASH CUSTOMER */}
-
-                  {completedSale.paymentType === 'CASH' && (
-
-                    <>
-
-                      <div className="receipt-row receipt-payment-row">
-
-                        <span>Cash Paid:</span>
-
-                        <span>
-
-                          Rs.{' '}
-                          {formatAmount(completedSale.netTotal)}
-
-                        </span>
-
-                      </div>
-
-                      <div className="receipt-payment-status">
-
-                        FULLY PAID
-
-                      </div>
-
-                    </>
-
-                  )}
-
-                  {/* UDHAAR / KHATA CUSTOMER */}
-
-                  {completedSale.paymentType ===
-                    'INSTALLMENT' && (
-
-                    <>
-
-                      <div className="receipt-row receipt-payment-row">
-
-                        <span>Advance Paid:</span>
-
-                        <span>
-
-                          Rs.{' '}
-                          {formatAmount(
-                            completedSale.advancePaid
-                          )}
-
-                        </span>
-
-                      </div>
-
-                      <div className="receipt-row receipt-balance">
-
-                        <span>Khata Due:</span>
-
-                        <span>
-
-                          Rs.{' '}
-                          {formatAmount(
-                            completedSale.remainingAmount
-                          )}
-
-                        </span>
-
-                      </div>
-
-                      <div className="receipt-payment-status">
-
-                        {Number(
-                          completedSale.remainingAmount
-                        ) <= 0
-                          ? 'FULLY PAID'
-                          : Number(
-                                completedSale.advancePaid
-                              ) > 0
-                            ? 'PARTIALLY PAID'
-                            : 'UNPAID / KHATA'}
-
-                      </div>
-
-                    </>
-
-                  )}
-
-                </div>
-
-                {/* RECEIPT FOOTER */}
-
-                <div className="receipt-footer">
-
-                  <p className="receipt-footer-message">
-
-                    {settings?.receiptFooterMsg ||
-                      'Thank you for shopping!'}
-
-                  </p>
-
-                  <p className="receipt-footer-visit">
-
-                    Please visit again!
-
-                  </p>
-
-                </div>
-
-              </div>
-
-              {/* RECEIPT END */}
-
-              {/* MODAL ACTIONS */}
-
-              <div className="flex gap-2 mt-5">
-
-                <button
-                  type="button"
-                  disabled={isPrinting}
-                  onClick={handlePrintReceipt}
-                  className="flex-1 bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-3 rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-200/50"
-                >
-
-                  <Printer className="w-4 h-4" />
-
-                  {isPrinting
-                    ? 'Preparing Receipt...'
-                    : 'Print Receipt'}
-
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setCompletedSale(null)}
-                  className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold px-5 py-3 rounded-xl text-sm transition-all"
-                >
-
-                  Close
-
-                </button>
-
-              </div>
-
-            </div>
-
-          </div>,
-
-          document.body
-
-        )}
-
+      {isManualReceiptOpen && (
+        <ManualReceiptModal
+          onClose={() => setIsManualReceiptOpen(false)}
+          onGenerate={(receipt) => {
+            setIsManualReceiptOpen(false);
+            setCompletedSale({ ...receipt, items: receipt.items.map(it => ({ ...it, units: saleUnits(it.qty, { shortCode: it.unitCode }) })) });
+          }}
+        />
+      )}
+
+      {completedSale && (
+        <ThermalReceipt completedSale={completedSale} settings={settings} onClose={() => setCompletedSale(null)} />
+      )}
     </div>
   );
 }

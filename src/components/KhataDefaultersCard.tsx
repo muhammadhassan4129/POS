@@ -44,26 +44,16 @@ export default function KhataDefaultersCard({
           setFilter('MONTH');
           setSearchTerm('');
         }}
-        className="group text-left bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/60 hover:border-rose-200/50 cursor-pointer"
+        className="group cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-indigo-600"
       >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Khata Defaulters
-            </p>
-            <h3 className="text-2xl font-bold text-rose-500 font-mono mt-2 tracking-tight">
-              {data.count}
-            </h3>
+        <div className="flex h-full flex-col items-start gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Khata Defaulters</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums break-all">{data.count}</span>
+            <div className="mt-auto flex w-full items-center justify-between flex-wrap gap-2 pt-2">
+              <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium leading-4 ${data.count > 0 ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>{data.count > 0 ? 'No payment this month' : 'All clear'}</span>
+              <span className="text-xs font-semibold text-indigo-700 group-hover:underline">View accounts</span>
+            </div>
           </div>
-          <div className="p-3 bg-rose-50 text-rose-500 rounded-xl border border-rose-100 group-hover:scale-110 transition-transform duration-300">
-            <UserX className="w-6 h-6" />
-          </div>
-        </div>
-        <div className="mt-3 flex items-center gap-1">
-          <span className="text-[10px] font-medium text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">
-            {data.count > 0 ? '❗ No payment this month' : '✅ All clear'}
-          </span>
-        </div>
       </button>
 
       {/* ===== MODAL ===== */}
@@ -178,15 +168,15 @@ export default function KhataDefaultersCard({
                   ) : filter === 'MONTH' ? (
                     <>
                       <CheckCircle className="w-10 h-10 text-emerald-400 mx-auto mb-2" />
-                      <p className="text-sm font-medium text-slate-600">Sab clear hai!</p>
+                      <p className="text-sm font-medium text-slate-600">Every thing is clear!</p>
                       <p className="text-xs text-slate-400 mt-1">
-                        Is month sab customers ne payment kar di hai
+                        No defaulters for <b>{monthName}</b>. All customers have made payments.
                       </p>
                     </>
                   ) : (
                     <>
                       <CheckCircle className="w-10 h-10 text-emerald-400 mx-auto mb-2" />
-                      <p className="text-sm font-medium text-slate-600">Koi pending khata nahi</p>
+                      <p className="text-sm font-medium text-slate-600">No pending khata</p>
                     </>
                   )}
                 </div>
@@ -240,11 +230,11 @@ export default function KhataDefaultersCard({
                           <td className="p-3 text-center">
                             {d.paidThisMonth > 0 ? (
                               <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-lg font-bold text-[10px] whitespace-nowrap">
-                                ✅ Rs. {d.paidThisMonth.toLocaleString()}
+                                Paid Rs. {d.paidThisMonth.toLocaleString()}
                               </span>
                             ) : (
                               <span className="bg-rose-50 text-rose-600 border border-rose-200 px-2 py-0.5 rounded-lg font-bold text-[10px]">
-                                ❌ No Payment
+                                No payment
                               </span>
                             )}
                           </td>

@@ -1,5 +1,6 @@
 'use server';
 
+import { lineUnits } from '../../src/lib/saleUnits';
 import { prisma } from '@/src/lib/prisma';
 
 export async function getDashboardStats() {
@@ -22,6 +23,7 @@ export async function getDashboardStats() {
   });
 
   const recentSales = await prisma.sale.findMany({
+    where: { items: { some: {} } },
     take: 5,
     orderBy: { createdAt: 'desc' },
     include: {
@@ -123,10 +125,12 @@ export async function getKhataDefaulters() {
 // Sales Report: sari sales (client-side chips se filter hongi)
 export async function getSalesReport() {
   const sales = await prisma.sale.findMany({
+    where: { items: { some: {} } },
     include: {
       customer: { select: { id: true, name: true, phone: true } },
       items: {
         include: {
+          soldUnit: true,
           product: { include: { unit: true } },
         },
       },
@@ -152,7 +156,7 @@ export async function getSalesReport() {
       items: s.items.map((i: any) => ({
         name: i.product?.name || 'Item',
         qty: i.qty,
-        unitCode: i.product?.unit?.shortCode || '',
+        unitCode: [lineUnits(i).code, lineUnits(i).detail].filter(Boolean).join(' · '),
       })),
       _isToday: todaySales,
     };

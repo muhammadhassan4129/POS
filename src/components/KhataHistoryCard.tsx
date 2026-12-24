@@ -191,8 +191,8 @@ export default function KhataHistoryCard({
           <b className="text-slate-700">{filtered.length}</b> payments
         </span>
         <div className="flex items-center gap-2.5 font-mono flex-wrap">
-          <span className="text-emerald-600 font-semibold">💵 Rs. {cashTotal.toLocaleString()}</span>
-          <span className="text-blue-600 font-semibold">🔄 Rs. {returnTotal.toLocaleString()}</span>
+          <span className="text-emerald-600 font-semibold">Cash: Rs. {cashTotal.toLocaleString()}</span>
+          <span className="text-blue-600 font-semibold">Returns: Rs. {returnTotal.toLocaleString()}</span>
           <span className="font-bold text-slate-800">Total: Rs. {totalReceived.toLocaleString()}</span>
         </div>
       </div>

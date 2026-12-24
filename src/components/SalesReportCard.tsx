@@ -82,27 +82,16 @@ export default function SalesReportCard({
           setSearchTerm('');
           setExpandedId(null);
         }}
-        className="group text-left bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/60 hover:border-emerald-200/50 cursor-pointer"
+        className="group cursor-pointer rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-indigo-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-indigo-600"
       >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Sales Report
-            </p>
-            <h3 className="text-2xl font-bold text-emerald-600 font-mono mt-2 tracking-tight">
-              {data.todayCount}
-            </h3>
+        <div className="flex h-full flex-col items-start gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Sales Report</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{data.todayCount} <span className="text-xs font-medium tracking-normal text-slate-500">today · {data.totalCount} total</span></span>
+            <div className="mt-auto flex w-full items-center justify-between flex-wrap gap-2 pt-2">
+              <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium leading-4 bg-emerald-50 text-emerald-800`}>Rs. {data.todayRevenue.toLocaleString()} today</span>
+              <span className="text-xs font-semibold text-indigo-700 group-hover:underline">View report</span>
+            </div>
           </div>
-          <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100 group-hover:scale-110 transition-transform duration-300">
-            <BarChart3 className="w-6 h-6" />
-          </div>
-        </div>
-        <div className="mt-3 flex items-center gap-1">
-          <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full font-mono">
-            Rs. {data.todayRevenue.toLocaleString()} today
-          </span>
-          <span className="text-[10px] text-slate-400">{data.totalCount} total</span>
-        </div>
       </button>
 
       {/* ===== MODAL ===== */}
@@ -176,10 +165,10 @@ export default function SalesReportCard({
               </span>
               <div className="flex items-center gap-3 font-mono flex-wrap">
                 <span className="text-emerald-600 font-semibold">
-                  💵 Cash: Rs. {cashAmount.toLocaleString()}
+                  Cash: Rs. {cashAmount.toLocaleString()}
                 </span>
                 <span className="text-amber-600 font-semibold">
-                  📋 Khata: Rs. {khataAmount.toLocaleString()}
+                  Khata: Rs. {khataAmount.toLocaleString()}
                 </span>
                 <span className="font-bold text-slate-800">
                   Total: Rs. {totalAmount.toLocaleString()}

@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -48,19 +49,28 @@ async function main() {
     create: { id: 'cat-cotton', name: 'Wash & Wear / Cotton', parentId: unstitched.id },
   });
 
-  // Create Default Admin User
-  await prisma.user.upsert({
-    where: { username: 'admin' },
-    update: {},
-    create: {
-      name: 'Super Admin',
-      username: 'admin',
-      password: 'adminpassword', // High priority plain password for local dev initial setup
-      role: 'SUPER_ADMIN',
-    },
-  });
+ // Create Default Admin User
 
-  console.log('Seed data inserted successfully!');
+const adminPassword = process.env.ADMIN_PASSWORD;
+
+if (!adminPassword || adminPassword.length < 16) {
+  throw new Error('Set a strong ADMIN_PASSWORD in .env');
+}
+
+const hashedPassword = await bcrypt.hash(adminPassword, 12);
+
+await prisma.user.upsert({
+  where: { username: 'admin' },
+  update: {},
+  create: {
+    name: 'Super Admin',
+    username: 'admin',
+    password: hashedPassword,
+    role: 'SUPER_ADMIN',
+  },
+});
+
+console.log('Seed data inserted successfully!');
 }
 
 main()

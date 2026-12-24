@@ -1,96 +1,207 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { logoutUser } from '@/app/actions/auth';
-import { Clock, LogOut, User as UserIcon, Store, Shield, Sparkles } from 'lucide-react';
+import {
+  Store,
+  LogOut,
+  CalendarDays,
+  Clock3,
+  UserRound,
+} from 'lucide-react';
 
-export default function Header({ currentUser }: { currentUser?: any }) {
-  // Role ko cleanly format karna
-  const formattedRole = currentUser?.role
-    ? currentUser.role.replace('_', ' ')
-    : 'USER';
+export default function Header({
+  currentUser,
+}: {
+  currentUser?: any;
+}) {
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  // Role-based color scheme
-  const getRoleColor = (role: string) => {
-    if (role.includes('MANAGER')) return 'text-purple-600 bg-purple-50 border-purple-200';
-    if (role.includes('ADMIN')) return 'text-rose-600 bg-rose-50 border-rose-200';
-    if (role.includes('SALES')) return 'text-blue-600 bg-blue-50 border-blue-200';
-    return 'text-slate-600 bg-slate-50 border-slate-200';
+  // Live date and time
+  useEffect(() => {
+    setCurrentTime(new Date());
+
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  // Format user role
+  const formattedRole = (currentUser?.role || 'USER')
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (char: string) => char.toUpperCase());
+
+  // User initials
+  const initials = currentUser?.name
+    ?.trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word: string) => word.charAt(0))
+    .join('')
+    .toUpperCase();
+
+  // Pakistan date
+  const formattedDate = currentTime?.toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Karachi',
+  });
+
+  // Pakistan time
+  const formattedTime = currentTime?.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Karachi',
+  });
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+
+    setIsLoggingOut(true);
+
+    try {
+      await logoutUser();
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   return (
-    <header className="h-16 bg-white/80 backdrop-blur-md border-b border-slate-200/60 flex items-center justify-between px-6 sticky top-0 z-50 shadow-sm">
-      {/* Store Status - Left Side */}
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2.5">
-          <div className="p-1.5 bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-lg shadow-sm shadow-indigo-200">
-            <Store className="w-5 h-5 text-white" />
+    <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-200">
+
+      <div className="flex items-center justify-between h-[72px] px-4 sm:px-6 lg:px-8 gap-3">
+
+        {/* Left Section */}
+        <div className="flex items-center gap-3 min-w-0">
+
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center">
+            <Store
+              className="w-5 h-5 text-indigo-600"
+              strokeWidth={1.8}
+            />
           </div>
-          <div>
-            <h1 className="text-sm font-bold text-slate-800 tracking-tight">POS Store</h1>
-            <span className="text-[10px] text-slate-400 font-medium">v2.0 • Live</span>
+
+          <div className="min-w-0">
+            <h1 className="text-[15px] font-bold text-slate-900 tracking-tight truncate">
+              POS Store
+            </h1>
+
+            <p className="hidden sm:block text-xs text-slate-500 mt-0.5">
+              Store Management System
+            </p>
           </div>
+
         </div>
 
-        <div className="hidden md:flex items-center gap-2">
-          <span className="text-xs text-slate-500 font-medium">Store Status:</span>
-          <span className="px-3 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-            Active Store Mode
-          </span>
-        </div>
-      </div>
+        {/* Right Section */}
+        <div className="flex items-center gap-3 sm:gap-5 lg:gap-6">
 
-      {/* Right Side: Date, User Info & Logout */}
-      <div className="flex items-center gap-3">
-        {/* Date Display */}
-        <div className="hidden lg:flex items-center gap-2 text-slate-600 text-xs bg-slate-50 px-3.5 py-2 rounded-lg border border-slate-200/60">
-          <Clock className="w-3.5 h-3.5 text-indigo-500" />
-          <span className="font-medium">
-            {new Date().toLocaleDateString('en-GB', {
-              weekday: 'short',
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            })}
-          </span>
-        </div>
+          {/* Date & Time */}
+          <div className="hidden lg:flex items-center gap-5">
 
-        {/* Dynamic User Badge */}
-        <div className={`flex items-center gap-2.5 bg-white border px-3 py-1.5 rounded-lg shadow-sm transition-all hover:shadow-md ${getRoleColor(formattedRole)}`}>
-          <div className="relative">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-indigo-600 text-white flex items-center justify-center text-xs font-bold shadow-sm shadow-indigo-200">
-              {currentUser?.name ? (
-                currentUser.name.charAt(0).toUpperCase()
-              ) : (
-                <UserIcon className="w-4 h-4" />
+            <div className="flex items-center gap-2">
+              <CalendarDays
+                className="w-4 h-4 text-slate-400"
+                strokeWidth={1.8}
+              />
+
+              <span className="text-[13px] font-medium text-slate-600 whitespace-nowrap">
+                {formattedDate || 'Loading...'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Clock3
+                className="w-4 h-4 text-slate-400"
+                strokeWidth={1.8}
+              />
+
+              <span className="text-[13px] font-semibold text-slate-700 tabular-nums min-w-[86px] whitespace-nowrap">
+                {formattedTime || '--:--:--'}
+              </span>
+            </div>
+
+          </div>
+
+          {/* Divider */}
+          <div className="hidden lg:block w-px h-8 bg-slate-200" />
+
+          {/* User Profile */}
+          <div className="flex items-center gap-3">
+
+            <div className="w-10 h-10 shrink-0 rounded-full bg-indigo-600 flex items-center justify-center text-white text-sm font-semibold">
+              {initials || (
+                <UserRound className="w-5 h-5" />
               )}
             </div>
-            <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-white rounded-full"></div>
-          </div>
 
-          <div className="text-left leading-tight">
-            <p className="text-xs font-bold text-slate-800 max-w-[130px] truncate">
-              {currentUser?.name || 'User'}
-            </p>
-            <div className="flex items-center gap-1">
-              <Shield className="w-2.5 h-2.5 text-indigo-500" />
-              <p className="text-[10px] font-mono font-semibold text-indigo-600 uppercase">
+            <div className="hidden sm:block leading-tight">
+
+              <p className="text-[13px] font-semibold text-slate-900 max-w-[150px] truncate">
+                {currentUser?.name || 'User'}
+              </p>
+
+              <p className="text-[11px] font-medium text-slate-500 mt-1">
                 {formattedRole}
               </p>
+
             </div>
+
           </div>
+
+          {/* Divider */}
+          <div className="hidden sm:block w-px h-8 bg-slate-200" />
+
+          {/* Logout */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            title="Sign Out"
+            aria-label="Sign Out"
+            className="
+              group
+              inline-flex items-center justify-center gap-2
+              h-10 px-3 sm:px-4
+              rounded-xl
+              border border-slate-200
+              bg-white
+              text-slate-600
+              text-[13px] font-medium
+              hover:bg-rose-50
+              hover:text-rose-600
+              hover:border-rose-200
+              focus-visible:outline-none
+              focus-visible:ring-2
+              focus-visible:ring-rose-200
+              disabled:opacity-50
+              disabled:cursor-not-allowed
+              transition-colors duration-200
+              cursor-pointer
+            "
+          >
+            <LogOut
+              className="w-4 h-4"
+              strokeWidth={1.8}
+            />
+
+            <span className="hidden md:inline">
+              {isLoggingOut ? 'Signing out...' : 'Logout'}
+            </span>
+          </button>
+
         </div>
 
-        {/* Logout Button */}
-        <button
-          onClick={() => logoutUser()}
-          className="flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-rose-600 bg-slate-50 hover:bg-rose-50 border border-slate-200/60 hover:border-rose-200 px-3.5 py-2 rounded-lg transition-all duration-200 group"
-          title="Sign Out"
-        >
-          <LogOut className="w-3.5 h-3.5 group-hover:scale-110 transition-transform" />
-          <span className="hidden sm:inline font-medium">Logout</span>
-        </button>
       </div>
+
     </header>
   );
 }

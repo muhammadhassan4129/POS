@@ -3,6 +3,7 @@
 import { prisma } from '@/src/lib/prisma';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import bcrypt from 'bcryptjs';
 
 export async function loginUser(formData: FormData) {
   const username = formData.get('username') as string;
@@ -18,10 +19,18 @@ export async function loginUser(formData: FormData) {
     include: { permissions: true },
   });
 
-  if (!user || user.password !== password) {
-    // Note: Production mein bcrypt.compare() use karein
-    return { error: 'Invalid username or password' };
-  }
+  if (!user) {
+  return { error: 'Invalid username or password' };
+}
+
+const isPasswordValid = await bcrypt.compare(
+  password,
+  user.password
+);
+
+if (!isPasswordValid) {
+  return { error: 'Invalid username or password' };
+}
 
   // Save session cookie
   const cookieStore = await cookies();

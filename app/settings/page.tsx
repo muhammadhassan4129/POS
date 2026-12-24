@@ -47,7 +47,7 @@ export default function SettingsPage() {
     });
 
     if (res.success) {
-      setMessage('Settings updated successfully! ✅');
+      setMessage('Settings updated successfully!');
       setMessageType('success');
       setTimeout(() => setMessage(''), 4000);
     } else {

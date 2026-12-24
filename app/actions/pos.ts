@@ -1,5 +1,6 @@
 'use server';
 
+import { saleUnits } from '../../src/lib/saleUnits';
 import { prisma } from '@/src/lib/prisma';
 import { revalidatePath } from 'next/cache';
 
@@ -109,7 +110,12 @@ export async function createSale(data: {
   revalidatePath('/inventory');
   revalidatePath('/pos');
   revalidatePath('/installments');
-  return sale;
+  return {
+    ...sale,
+    receiptUnits: processedItems.map(item => saleUnits(
+      item.qty, products.find(p => p.id === item.productId)?.unit, item.baseQty
+    )),
+  };
 }
 
 // POS Modal se Quick Customer Create karna

@@ -230,3 +230,34 @@ export async function recordCustomerPayment(formData: FormData) {
     console.error('Error recording customer payment:', error);
   }
 }
+// Read a fresh snapshot for just the selected account.
+export async function getKhataStatement(id: string) {
+  const { getCurrentUser } = await import('./auth')
+  if (!await getCurrentUser()) throw Error('Sign in to export.')
+  const [customer, store] = await prisma.$transaction([
+    prisma.customer.findUniqueOrThrow({
+      where: {id},
+      select: {
+        name:true, fname:true, village:true, phone:true, totalDue:true,
+        sales: {
+          where:{paymentType:{not:'INSTALLMENT'},returns:{some:{}}},
+          select:{invoiceNo:true,returns:{select:{createdAt:true,items:{select:{qty:true,product:{select:{name:true}}}}}}}
+        },
+        installments: {
+          orderBy: {createdAt:'asc'},
+          select: {
+            remainingAmount:true,
+            payments: {orderBy:{paymentDate:'asc'}},
+            sale: {select:{
+              invoiceNo:true, createdAt:true, netTotal:true, discountAmount:true,
+              items:{select:{qty:true,unitPrice:true,product:{select:{name:true}}}},
+              returns:{select:{createdAt:true,refundAmount:true,items:{select:{qty:true,product:{select:{name:true}}}}}}
+            }}
+          }
+        }
+      }
+    }),
+    prisma.storeSetting.findUnique({where:{id:'default'},select:{storeName:true}})
+  ],{isolationLevel:'RepeatableRead'})
+  return {customer,store:store?.storeName || 'Fabric POS'}
+}

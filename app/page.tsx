@@ -4,7 +4,7 @@ import KhataDefaultersCard from '@/src/components/KhataDefaultersCard';
 import KhataHistoryCard from '@/src/components/KhataHistoryCard';
 import { getCurrentUser } from '@/app/actions/auth';
 import { redirect } from 'next/navigation';
-import { DollarSign, ShoppingBag, AlertTriangle, CreditCard, ArrowUpRight, Clock, User, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Clock, User, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 
 export default async function DashboardPage() {
@@ -52,101 +52,52 @@ export default async function DashboardPage() {
           POS Store Dashboard
         </h1>
         <p className="text-sm text-slate-500 mt-1 font-medium">
-          Overview of inventory performance, market receivables, and sales metrics.
+          Sales, inventory and outstanding customer balances.
         </p>
       </div>
 
       {/* Top Stat Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {/* Total Revenue */}
-        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/60 hover:border-indigo-200/50">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Total Sales Revenue
-              </p>
-              <h3 className="text-2xl font-bold text-emerald-600 font-mono mt-2 tracking-tight">
-                Rs. {stats.totalRevenue.toLocaleString()}
-              </h3>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex h-full flex-col items-start gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Sales Revenue</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums break-all">Rs. {stats.totalRevenue.toLocaleString()}</span>
+            <div className="mt-auto flex w-full items-center justify-between flex-wrap gap-2 pt-2">
+              <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium leading-4 bg-emerald-50 text-emerald-800`}>All time</span>
+              
             </div>
-            <div className="p-3 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100 group-hover:scale-110 transition-transform duration-300">
-              <DollarSign className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-center gap-1">
-            <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
-              +12.5%
-            </span>
-            <span className="text-[10px] text-slate-400">vs last month</span>
           </div>
         </div>
-
-        {/* Outstanding */}
-        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/60 hover:border-amber-200/50">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Market Outstanding
-              </p>
-              <h3 className="text-2xl font-bold text-amber-600 font-mono mt-2 tracking-tight">
-                Rs. {stats.totalOutstanding.toLocaleString()}
-              </h3>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex h-full flex-col items-start gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Market Outstanding</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums break-all">Rs. {stats.totalOutstanding.toLocaleString()}</span>
+            <div className="mt-auto flex w-full items-center justify-between flex-wrap gap-2 pt-2">
+              <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium leading-4 ${stats.totalOutstanding > 0 ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>{stats.totalOutstanding > 0 ? 'Payment pending' : 'All settled'}</span>
+              
             </div>
-            <div className="p-3 bg-amber-50 text-amber-600 rounded-xl border border-amber-100 group-hover:scale-110 transition-transform duration-300">
-              <CreditCard className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="mt-3 flex items-center gap-1">
-            <span className="text-[10px] font-medium text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">
-              {stats.totalOutstanding > 0 ? '⚠️ Pending' : '✅ Clear'}
-            </span>
           </div>
         </div>
-
-        {/* Active Products */}
-        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/60 hover:border-indigo-200/50">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Active Products
-              </p>
-              <h3 className="text-2xl font-bold text-indigo-600 font-mono mt-2 tracking-tight">
-                {stats.totalProducts}
-              </h3>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex h-full flex-col items-start gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Products</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums break-all">{stats.totalProducts}</span>
+            <div className="mt-auto flex w-full items-center justify-between flex-wrap gap-2 pt-2">
+              <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium leading-4 bg-indigo-50 text-indigo-800`}>{stats.totalProducts ? 'In inventory' : 'No products'}</span>
+              
             </div>
-            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl border border-indigo-100 group-hover:scale-110 transition-transform duration-300">
-              <ShoppingBag className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-[10px] font-medium text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-full">
-              🟢 Live Inventory
-            </span>
           </div>
         </div>
-
-        {/* Low Stock Stat Card */}
-        <div className="group bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-slate-200/60 hover:border-red-200/50">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                Low Stock Alerts
-              </p>
-              <h3 className="text-2xl font-bold text-red-500 font-mono mt-2 tracking-tight">
-                {stats.lowStockCount}
-              </h3>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex h-full flex-col items-start gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">Low Stock Alerts</span>
+            <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums break-all">{stats.lowStockCount}</span>
+            <div className="mt-auto flex w-full items-center justify-between flex-wrap gap-2 pt-2">
+              <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium leading-4 ${stats.lowStockCount > 0 ? 'bg-rose-50 text-rose-800' : 'bg-emerald-50 text-emerald-800'}`}>{stats.lowStockCount > 0 ? 'Restock needed' : 'No stock alerts'}</span>
+              
             </div>
-            <div className="p-3 bg-red-50 text-red-500 rounded-xl border border-red-100 group-hover:scale-110 transition-transform duration-300">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-[10px] font-medium text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-              {stats.lowStockCount > 0 ? '❗ Needs attention' : ' All good'}
-            </span>
           </div>
         </div>
-
         {/* Khata Defaulters */}
         <KhataDefaultersCard data={khataData} />
 
