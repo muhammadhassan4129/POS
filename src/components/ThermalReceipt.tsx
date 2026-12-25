@@ -407,6 +407,12 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
         @page {
           size: 80mm ${heightMm}mm;
           margin: 0;
+          @top-left { content: none; }
+          @top-center { content: none; }
+          @top-right { content: none; }
+          @bottom-left { content: none; }
+          @bottom-center { content: none; }
+          @bottom-right { content: none; }
         }
         @media print {
           html, body {
@@ -520,7 +526,7 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
                       {new Date(
                         completedSale.createdAt ||
                           completedSale.receiptDate
-                      ).toLocaleDateString('en-GB',{timeZone:'Asia/Karachi'})}
+                      ).toLocaleDateString('en-GB')}
 
                     </span>
 
@@ -538,7 +544,7 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
                       ).toLocaleTimeString('en-PK', {
                         hour: '2-digit',
                         minute: '2-digit',
-                        hour12: true, timeZone: 'Asia/Karachi',
+                        hour12: true,
                       })}
 
                     </span>
