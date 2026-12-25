@@ -5,15 +5,20 @@ import { createPortal } from 'react-dom';
 import { Printer } from 'lucide-react';
 
 // ==========================================
-// PRINT POSITION SETTINGS
+// RECEIPT PRINT SETTINGS
 // ==========================================
 
-// Increase to move receipt right
-// Decrease to move receipt left
+// Left and right alignment - already perfect
 const PRINT_LEFT_MARGIN = '1.5mm';
 
+// Top spacing
+const PRINT_TOP_SPACE = '0mm';
+
+// Bottom spacing
+const PRINT_BOTTOM_SPACE = '9.5mm';
+
 // ==========================================
-// ORIGINAL RECEIPT CSS
+// ORIGINAL RECEIPT DESIGN
 // ==========================================
 
 const RECEIPT_CSS = `
@@ -30,7 +35,7 @@ const RECEIPT_CSS = `
     width: 64mm;
     max-width: 100%;
     margin: 0 auto;
-    padding: 1.5mm 2mm;
+    padding: ${PRINT_TOP_SPACE} 2mm ${PRINT_BOTTOM_SPACE};
     background: #ffffff;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
@@ -47,7 +52,8 @@ const RECEIPT_CSS = `
 
   .receipt-header {
     text-align: center;
-    padding: 1mm 0 1.5mm;
+    padding: 0 0 1.5mm;
+    margin-top: 0;
   }
 
   #thermal-receipt-container .receipt-shop-name {
@@ -56,6 +62,7 @@ const RECEIPT_CSS = `
     line-height: 1.15;
     text-align: center;
     text-transform: uppercase;
+    margin-top: 0;
     margin-bottom: 4px;
     overflow-wrap: anywhere;
   }
@@ -306,6 +313,7 @@ export default function ThermalReceipt({
     if (!printWindow || !printDocument) {
       iframe.remove();
       setIsPrinting(false);
+
       alert('Unable to initialize printing.');
       return;
     }
@@ -333,6 +341,7 @@ export default function ThermalReceipt({
             <title>Sales Receipt</title>
 
             <style>
+
               @page {
                 size: auto;
                 margin: 0;
@@ -370,7 +379,10 @@ export default function ThermalReceipt({
 
                   margin: 0 0 0 ${PRINT_LEFT_MARGIN} !important;
 
-                  padding: 1.5mm 2mm !important;
+                  padding:
+                    ${PRINT_TOP_SPACE}
+                    2mm
+                    ${PRINT_BOTTOM_SPACE} !important;
 
                   visibility: visible !important;
                   background: #ffffff !important;
@@ -384,7 +396,18 @@ export default function ThermalReceipt({
                   opacity: 1 !important;
                   text-shadow: none !important;
                 }
+
+                .receipt-header {
+                  padding-top: 0 !important;
+                  margin-top: 0 !important;
+                }
+
+                .receipt-shop-name {
+                  margin-top: 0 !important;
+                  padding-top: 0 !important;
+                }
               }
+
             </style>
           </head>
 
@@ -395,7 +418,10 @@ export default function ThermalReceipt({
 
       printDocument.close();
 
-      // Clone receipt without modal buttons
+      // ==========================================
+      // CLONE RECEIPT
+      // ==========================================
+
       const receiptClone = printDocument.importNode(
         receipt,
         true
@@ -432,8 +458,13 @@ export default function ThermalReceipt({
       receiptClone.style.width = '64mm';
       receiptClone.style.maxWidth = '64mm';
 
+      // Left and right position unchanged
       receiptClone.style.margin =
         `0 0 0 ${PRINT_LEFT_MARGIN}`;
+
+      // Top and bottom spacing
+      receiptClone.style.padding =
+        `${PRINT_TOP_SPACE} 2mm ${PRINT_BOTTOM_SPACE}`;
 
       receiptClone.style.boxSizing = 'border-box';
 
@@ -504,8 +535,23 @@ export default function ThermalReceipt({
 
             margin: 0 0 0 ${PRINT_LEFT_MARGIN} !important;
 
+            padding:
+              ${PRINT_TOP_SPACE}
+              2mm
+              ${PRINT_BOTTOM_SPACE} !important;
+
             height: auto !important;
             min-height: 0 !important;
+          }
+
+          .receipt-header {
+            margin-top: 0 !important;
+            padding-top: 0 !important;
+          }
+
+          .receipt-shop-name {
+            margin-top: 0 !important;
+            padding-top: 0 !important;
           }
         }
       `;
@@ -523,7 +569,10 @@ export default function ThermalReceipt({
       setIsPrinting(false);
 
     } catch (error) {
-      console.error('Receipt printing failed:', error);
+      console.error(
+        'Receipt printing failed:',
+        error
+      );
 
       cleanup();
 
@@ -584,6 +633,7 @@ export default function ThermalReceipt({
             <div className="receipt-details">
 
               <div className="receipt-row">
+
                 <span>
                   {completedSale.isManual
                     ? 'Ref #:'
@@ -593,9 +643,11 @@ export default function ThermalReceipt({
                 <span>
                   #{completedSale.invoiceNo}
                 </span>
+
               </div>
 
               <div className="receipt-row">
+
                 <span>Date:</span>
 
                 <span>
@@ -604,9 +656,11 @@ export default function ThermalReceipt({
                       completedSale.receiptDate
                   ).toLocaleDateString('en-GB')}
                 </span>
+
               </div>
 
               <div className="receipt-row">
+
                 <span>Time:</span>
 
                 <span>
@@ -619,18 +673,22 @@ export default function ThermalReceipt({
                     hour12: true,
                   })}
                 </span>
+
               </div>
 
               <div className="receipt-row">
+
                 <span>Customer:</span>
 
                 <span>
                   {completedSale.customerName ||
                     'Walk-in Customer'}
                 </span>
+
               </div>
 
               <div className="receipt-row">
+
                 <span>Payment:</span>
 
                 <span>
@@ -638,6 +696,7 @@ export default function ThermalReceipt({
                     ? 'UDHAAR / KHATA'
                     : completedSale.paymentType || 'CASH'}
                 </span>
+
               </div>
 
             </div>
@@ -703,6 +762,7 @@ export default function ThermalReceipt({
                         textAlign: 'center',
                       }}
                     >
+
                       {it.units.amount}
 
                       {it.units.detail && (
@@ -734,24 +794,29 @@ export default function ThermalReceipt({
             <div className="receipt-totals">
 
               <div className="receipt-row">
+
                 <span>Total Items:</span>
 
                 <span>
                   {completedSale.items.length}
                 </span>
+
               </div>
 
               <div className="receipt-row">
+
                 <span>Subtotal:</span>
 
                 <span>
                   Rs. {formatAmount(completedSale.subtotal)}
                 </span>
+
               </div>
 
               {Number(completedSale.discountAmount) > 0 && (
 
                 <div className="receipt-row">
+
                   <span>Discount:</span>
 
                   <span>
@@ -760,6 +825,7 @@ export default function ThermalReceipt({
                       completedSale.discountAmount
                     )}
                   </span>
+
                 </div>
 
               )}
