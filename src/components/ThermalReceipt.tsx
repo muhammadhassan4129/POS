@@ -15,7 +15,7 @@ const PRINT_LEFT_MARGIN = '1.5mm';
 const PRINT_TOP_SPACE = '0mm';
 
 // Bottom spacing
-const PRINT_BOTTOM_SPACE = '9.5mm';
+const PRINT_BOTTOM_SPACE = '12.5mm';
 
 // ==========================================
 // ORIGINAL RECEIPT DESIGN
