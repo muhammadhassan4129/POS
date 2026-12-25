@@ -18,7 +18,7 @@ const RECEIPT_CSS = `
     width: 64mm;
     max-width: 100%;
     margin: 0 auto;
-    padding: 1.5mm 2mm;
+    padding: 0 2mm 6mm;
     background: #ffffff;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
@@ -35,7 +35,7 @@ const RECEIPT_CSS = `
 
   .receipt-header {
     text-align: center;
-    padding: 1mm 0 1.5mm;
+    padding: 0.5mm 0 1.5mm;
   }
 
   #thermal-receipt-container .receipt-shop-name {
@@ -331,8 +331,8 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
                   width: 64mm !important;
                   max-width: 100% !important;
                   height: auto !important;
-                  margin: 0 auto 0 0 !important;
-                  padding: 1.5mm 2mm !important;
+                  margin: 0 auto !important;
+                  padding: 0 2mm 6mm !important;
                   visibility: visible !important;
                   background: #ffffff !important;
                   color: #000000 !important;
@@ -389,7 +389,7 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
       // Measure the receipt at the exact width used for printing.
       receiptClone.style.width = '64mm';
       receiptClone.style.maxWidth = '64mm';
-      receiptClone.style.margin = '0';
+      receiptClone.style.margin = '0 auto';
       receiptClone.style.boxSizing = 'border-box';
 
       const heightPx = Math.max(
@@ -423,8 +423,8 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
           }
           #thermal-receipt-container {
             width: 64mm !important;
-            max-width: 64mm !important;
-            margin: 0 !important;
+            max-width: 100% !important;
+            margin: 0 auto !important;
             height: auto !important;
             min-height: 0 !important;
           }
