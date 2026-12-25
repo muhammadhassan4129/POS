@@ -331,7 +331,7 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
                   width: 64mm !important;
                   max-width: 100% !important;
                   height: auto !important;
-                  margin: 0 0 0 1.5mm !important;
+                  margin: 0 0 0 0 !important;
                   padding: 0 2mm 10mm !important;
                   visibility: visible !important;
                   background: #ffffff !important;
