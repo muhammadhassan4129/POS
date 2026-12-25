@@ -18,7 +18,7 @@ const RECEIPT_CSS = `
     width: 64mm;
     max-width: 100%;
     margin: 0 auto;
-    padding: 0 2mm 6mm;
+    padding: 0 2mm 10mm;
     background: #ffffff;
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
@@ -35,7 +35,7 @@ const RECEIPT_CSS = `
 
   .receipt-header {
     text-align: center;
-    padding: 0.5mm 0 1.5mm;
+    padding: 0 0 1.5mm;
   }
 
   #thermal-receipt-container .receipt-shop-name {
@@ -322,6 +322,12 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
                 box-sizing: border-box;
               }
 
+              /* Centre the 64mm receipt within the printer's 72mm print area. */
+              body {
+                max-width: 72mm;
+                margin: 0;
+              }
+
               ${RECEIPT_CSS}
 
               @media print {
@@ -332,7 +338,7 @@ export default function ThermalReceipt({completedSale,settings,onClose}: {
                   max-width: 100% !important;
                   height: auto !important;
                   margin: 0 auto !important;
-                  padding: 0 2mm 6mm !important;
+                  padding: 0 2mm 10mm !important;
                   visibility: visible !important;
                   background: #ffffff !important;
                   color: #000000 !important;
