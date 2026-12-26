@@ -765,9 +765,7 @@ export default function ThermalReceipt({
             {/* RECEIPT TITLE */}
 
             <div className="receipt-title">
-              {completedSale.isManual
-                ? 'MANUAL RECEIPT'
-                : 'SALES RECEIPT'}
+              SALES RECEIPT
             </div>
 
             {/* RECEIPT INFORMATION */}
@@ -777,9 +775,7 @@ export default function ThermalReceipt({
               <div className="receipt-row">
 
                 <span>
-                  {completedSale.isManual
-                    ? 'Ref #:'
-                    : 'Invoice #:'}
+                  Invoice #:
                 </span>
 
                 <span>
@@ -1058,20 +1054,6 @@ export default function ThermalReceipt({
 
             </div>
 
-            {/* MANUAL RECEIPT NOTE */}
-
-            {completedSale.isManual && (
-              <p
-                style={{
-                  textAlign: 'center',
-                  fontSize: '10px',
-                  marginTop: '4px',
-                }}
-              >
-                Manual receipt - not recorded in POS
-              </p>
-            )}
-
             {/* RECEIPT FOOTER */}
 
             <div className="receipt-footer">
@@ -1085,6 +1067,9 @@ export default function ThermalReceipt({
 
               <p className="receipt-footer-visit">
                 Please visit again!
+              </p>
+              <p style={{ fontSize: '8px', lineHeight: 1.2, marginTop: '3px', fontWeight: 400 }}>
+                Powered by <strong>Hassan</strong>
               </p>
 
             </div>

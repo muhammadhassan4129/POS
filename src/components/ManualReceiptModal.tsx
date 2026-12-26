@@ -59,7 +59,9 @@ export default function ManualReceiptModal({ onClose, onGenerate }: {
       setError('Enter customer name and an advance between zero and net total.'); return;
     }
     const now = new Date();
-    const ref = `MAN-${now.getTime()}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    // A leading letter separates print-only references from numeric sales and T-series tests.
+    const random = crypto.getRandomValues(new Uint32Array(2));
+    const ref = `INV-${'ABCDEF'[random[0] % 6]}${random[1].toString(36).toUpperCase().padStart(5, '0').slice(-5)}`;
     onGenerate({
       isManual: true, invoiceNo: ref, receiptDate: now.toISOString(),
       customerName: customer.trim() || null, paymentType: payment,

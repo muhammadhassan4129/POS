@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS "InvoiceCounter" (
+  "id" INTEGER NOT NULL PRIMARY KEY,
+  "lastNumber" INTEGER NOT NULL DEFAULT 0,
+  "live" BOOLEAN NOT NULL DEFAULT false
+);
+INSERT INTO "InvoiceCounter" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;

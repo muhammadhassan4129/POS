@@ -25,7 +25,6 @@ export async function createSale(data: {
   paymentType: string;
   advancePaid?: number;
 }) {
-  const invoiceNo = `INV-${Date.now().toString().slice(-6)}`;
   const user = await prisma.user.findFirst();
   if (!user) throw new Error("No user found");
 
@@ -51,62 +50,78 @@ export async function createSale(data: {
     };
   });
 
-  const sale = await prisma.sale.create({
-    data: {
-      invoiceNo,
-      userId: user.id,
-      customerId: data.customerId || null,
-      subtotal: data.subtotal,
-      discountAmount: data.discountAmount,
-      netTotal: data.netTotal,
-      paymentType: data.paymentType,
-      items: {
-        create: processedItems.map((item) => ({
-          productId: item.productId,
-          qty: item.qty,
-          unitPrice: item.unitPrice,
-          isSaleApplied: item.isSaleApplied,
-          totalPrice: item.totalPrice,
-          soldUnitId: item.soldUnitId,
-          baseQty: item.baseQty,
-        })),
-      },
-    },
-  });
+  // Updating one row serializes checkouts and the one-time switch to live numbering.
+  const sale = await prisma.$transaction(async tx => {
+    let invoiceNo: string;
+    do {
+      const counter = await tx.invoiceCounter.update({
+        where: { id: 1 }, data: { lastNumber: { increment: 1 } },
+      });
+      const prefix = counter.live ? 'INV-' : 'INV-T';
+      invoiceNo = prefix + String(counter.lastNumber).padStart(4, '0');
+    } while (await tx.sale.findUnique({ where: { invoiceNo }, select: { id: true } }));
 
-  // Stock baseQty se kamega (1 suit = 4 meter => 4 minus)
-  for (const item of processedItems) {
-    await prisma.product.update({
-      where: { id: item.productId },
-      data: { stockQty: { decrement: item.baseQty } },
-    });
-  }
-
-  // Udhaar/Khata sale handling
-  if (data.paymentType === 'INSTALLMENT' && data.customerId) {
-    const advance = Number(data.advancePaid) || 0;
-    const remaining = Math.max(0, data.netTotal - advance);
-
-    await prisma.installment.create({
+    const sale = await tx.sale.create({
       data: {
-        saleId: sale.id,
-        customerId: data.customerId,
-        totalAmount: data.netTotal,
-        paidAmount: advance,
-        remainingAmount: remaining,
-        status: remaining === 0 ? 'COMPLETED' : 'PENDING',
-        ...(advance > 0 && {
-          payments: { create: { amountPaid: advance, notes: 'Advance Paid at POS Checkout' } },
-        }),
+        invoiceNo,
+        userId: user.id,
+        customerId: data.customerId || null,
+        subtotal: data.subtotal,
+        discountAmount: data.discountAmount,
+        netTotal: data.netTotal,
+        paymentType: data.paymentType,
+        items: {
+          create: processedItems.map((item) => ({
+            productId: item.productId,
+            qty: item.qty,
+            unitPrice: item.unitPrice,
+            isSaleApplied: item.isSaleApplied,
+            totalPrice: item.totalPrice,
+            soldUnitId: item.soldUnitId,
+            baseQty: item.baseQty,
+          })),
+        },
       },
     });
 
-    await prisma.customer.update({
-      where: { id: data.customerId },
-      data: { totalDue: { increment: remaining } },
-    });
-  }
+    // Stock baseQty se kamega (1 suit = 4 meter => 4 minus)
+    for (const item of processedItems) {
+      await tx.product.update({
+        where: { id: item.productId },
+        data: { stockQty: { decrement: item.baseQty } },
+      });
+    }
 
+    // Udhaar/Khata sale handling
+    if (data.paymentType === 'INSTALLMENT' && data.customerId) {
+      const advance = Number(data.advancePaid) || 0;
+      const remaining = Math.max(0, data.netTotal - advance);
+
+      await tx.installment.create({
+        data: {
+          saleId: sale.id,
+          customerId: data.customerId,
+          totalAmount: data.netTotal,
+          paidAmount: advance,
+          remainingAmount: remaining,
+          status: remaining === 0 ? 'COMPLETED' : 'PENDING',
+          ...(advance > 0 && {
+            payments: { create: { amountPaid: advance, notes: 'Advance Paid at POS Checkout' } },
+          }),
+        },
+      });
+
+      await tx.customer.update({
+        where: { id: data.customerId },
+        data: { totalDue: { increment: remaining } },
+      });
+    }
+
+    return sale;
+  }, { maxWait: 10000, timeout: 20000 });
+
+  revalidatePath('/');
+  revalidatePath('/sales');
   revalidatePath('/inventory');
   revalidatePath('/pos');
   revalidatePath('/installments');
