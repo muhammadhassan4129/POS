@@ -301,7 +301,7 @@ async function receiptPixels(source: HTMLElement) {
   }
 }
 
-async function sendReceipt(device: PrinterUSB, pixels: ImageData, beforeWrite: () => void) {
+async function sendReceipt(device: PrinterUSB, pixels: ImageData) {
   // Center 512 dots on the 576-dot print head. Keep each raster command small.
   const packed = new Uint8Array(72 * pixels.height);
   let rows = 0;
@@ -330,7 +330,6 @@ async function sendReceipt(device: PrinterUSB, pixels: ImageData, beforeWrite: (
       if (result.status !== 'ok' || result.bytesWritten !== bytes.length)
         throw Error('Incomplete transfer. Check the paper before retrying.');
     };
-    beforeWrite();
     await write(Uint8Array.of(27,64));
     for (let y = 0; y < rows; y += 48) {
       const count = Math.min(48, rows-y);
@@ -364,28 +363,21 @@ export default function ThermalReceipt({
   const [usbMessage, setUsbMessage] = useState('');
   const printOnce = async () => {
     if (isPrinting) return;
+    if (!/Macintosh/.test(navigator.userAgent)) return handlePrintReceipt();
     const usb = (navigator as Navigator & {usb?: {
       requestDevice(options: {filters: {vendorId: number; productId: number}[]}): Promise<PrinterUSB>;
     }}).usb;
     const receipt = document.getElementById('thermal-receipt-container');
     setUsbMessage('');
-    const windows = /Windows/i.test(navigator.userAgent);
-    if (!usb || !receipt || (!windows && !/Macintosh/.test(navigator.userAgent))) {
+    if (!usb || !receipt) {
       return handlePrintReceipt();
     }
-    let transferStarted = false;
     setIsPrinting(true);
     try {
       const device = await usb.requestDevice({filters:[{vendorId:0x0416,productId:0x5011}]});
-      await sendReceipt(device, await receiptPixels(receipt), () => { transferStarted = true; });
+      await sendReceipt(device, await receiptPixels(receipt));
 
     } catch (error) {
-      if (windows && !transferStarted && window.confirm(
-        'USB not connected. Use Windows browser printing with extra bottom spacing instead?'
-      )) {
-        setIsPrinting(false);
-        return handlePrintReceipt();
-      }
       setUsbMessage(error instanceof Error && error.name === 'NotFoundError'
         ? 'No printer selected.'
         : 'USB print failed. ' + (error instanceof Error ? error.message : String(error)));
@@ -502,7 +494,7 @@ export default function ThermalReceipt({
               ${RECEIPT_CSS}
 
               ${/Windows/i.test(navigator.userAgent) ? `
-                @media print {
+                @media all {
                   body #thermal-receipt-container { padding-bottom: 0 !important; }
                   #thermal-receipt-container .receipt-footer { padding-bottom: 0 !important; }
                   /* A tiny ink mark keeps drivers from trimming all trailing whitespace. */
@@ -510,7 +502,7 @@ export default function ThermalReceipt({
                     content: "";
                     display: block;
                     width: 0.3mm;
-                    height: 25mm;
+                    height: 9mm;
                     margin: 0 auto;
                     border-bottom: 0.25mm solid black;
                   }
