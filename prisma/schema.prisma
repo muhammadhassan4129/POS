@@ -268,3 +268,9 @@ model StoreSetting {
   receiptFooterMsg String   @default("Goods once sold will not be returned or exchanged.")
   updatedAt        DateTime @updatedAt
 }
+
+model InvoiceCounter {
+  id         Int     @id
+  lastNumber Int     @default(0)
+  live       Boolean @default(false)
+}

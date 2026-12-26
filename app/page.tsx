@@ -1,3 +1,5 @@
+import InvoiceReset from '@/src/components/InvoiceReset';
+import { prisma } from '@/src/lib/prisma';
 import { getDashboardStats, getKhataDefaulters, getSalesReport, getKhataHistory } from '@/app/actions/dashboard';
 import SalesReportCard from '@/src/components/SalesReportCard';
 import KhataDefaultersCard from '@/src/components/KhataDefaultersCard';
@@ -36,6 +38,9 @@ export default async function DashboardPage() {
     }
   }
 
+  const invoiceCounter = user?.role === 'SUPER_ADMIN'
+    ? await prisma.invoiceCounter.findUnique({ where: { id: 1 } })
+    : null;
   const stats = await getDashboardStats();
 
   const khataData = await getKhataDefaulters();
@@ -54,6 +59,7 @@ export default async function DashboardPage() {
         <p className="text-sm text-slate-500 mt-1 font-medium">
           Sales, inventory and outstanding customer balances.
         </p>
+        {invoiceCounter?.live === false && <InvoiceReset />}
       </div>
 
       {/* Top Stat Cards */}
