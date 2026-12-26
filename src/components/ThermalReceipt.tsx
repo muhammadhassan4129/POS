@@ -244,6 +244,108 @@ const RECEIPT_CSS = `
 // THERMAL RECEIPT COMPONENT
 // ==========================================
 
+type PrinterUSB = {
+  opened: boolean;
+  configurations: { configurationValue: number }[];
+  configuration: null | { interfaces: {
+    interfaceNumber: number;
+    alternate: { alternateSetting: number };
+    alternates: {
+      alternateSetting: number;
+      interfaceClass: number;
+      endpoints: { direction: string; type: string; endpointNumber: number }[];
+    }[];
+  }[] };
+  open(): Promise<void>;
+  close(): Promise<void>;
+  selectConfiguration(value: number): Promise<void>;
+  claimInterface(n: number): Promise<void>;
+  selectAlternateInterface(n: number, setting: number): Promise<void>;
+  transferOut(endpoint: number, data: Uint8Array): Promise<{status: string; bytesWritten: number}>;
+};
+
+// Render the same receipt in isolation, without the browser's page margins.
+async function receiptPixels(source: HTMLElement) {
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:64mm;pointer-events:none';
+  const root = host.attachShadow({mode:'closed'});
+  const style = document.createElement('style');
+  style.textContent = RECEIPT_CSS;
+  const copy = source.cloneNode(true) as HTMLElement;
+  copy.style.paddingBottom = '0';
+  const footer = copy.querySelector<HTMLElement>('.receipt-footer');
+  if (footer) footer.style.paddingBottom = '0';
+  root.append(style, copy);
+  document.body.append(host);
+  try {
+    const rect = copy.getBoundingClientRect();
+    const height = Math.ceil(rect.height) + 2;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = Math.ceil(height * 512 / rect.width);
+    if (!rect.width || canvas.height > 16000) throw Error('Receipt too long for USB printing.');
+    const xml = new XMLSerializer();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="${canvas.height}" viewBox="0 0 ${rect.width} ${height}" preserveAspectRatio="none">
+      <foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">${xml.serializeToString(style)}${xml.serializeToString(copy)}</div></foreignObject></svg>`;
+    const image = new Image();
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    await image.decode();
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw Error('Receipt rendering unavailable.');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0,0,512,canvas.height);
+    ctx.drawImage(image,0,0);
+    return ctx.getImageData(0,0,512,canvas.height);
+  } finally {
+    host.remove();
+  }
+}
+
+async function sendReceipt(device: PrinterUSB, pixels: ImageData, beforeWrite: () => void) {
+  // Center 512 dots on the 576-dot print head. Keep each raster command small.
+  const packed = new Uint8Array(72 * pixels.height);
+  let rows = 0;
+  for (let y = 0; y < pixels.height; y++) {
+    for (let x = 0; x < 512; x++) {
+      if (pixels.data[(y * 512 + x) * 4] < 175) {
+        packed[y * 72 + 4 + (x >> 3)] |= 128 >> (x & 7);
+        rows = y + 1;
+      }
+    }
+  }
+  if (!rows) throw Error('Empty receipt.');
+  await device.open();
+  try {
+    if (!device.configuration) await device.selectConfiguration(device.configurations[0].configurationValue);
+    const ports = device.configuration?.interfaces.flatMap(i => i.alternates.flatMap(a =>
+      a.endpoints.filter(e => e.direction === 'out' && e.type === 'bulk').map(e => ({i,a,e})))) ?? [];
+    const port = ports.find(p => p.a.interfaceClass === 7) ?? ports.find(p => p.a.interfaceClass === 255);
+    if (!port) throw Error('No USB printer output found.');
+    const {i,a,e} = port;
+    await device.claimInterface(i.interfaceNumber);
+    if (i.alternate.alternateSetting !== a.alternateSetting)
+      await device.selectAlternateInterface(i.interfaceNumber, a.alternateSetting);
+    const write = async (bytes: Uint8Array) => {
+      const result = await device.transferOut(e.endpointNumber, bytes);
+      if (result.status !== 'ok' || result.bytesWritten !== bytes.length)
+        throw Error('Incomplete transfer. Check the paper before retrying.');
+    };
+    beforeWrite();
+    await write(Uint8Array.of(27,64));
+    for (let y = 0; y < rows; y += 48) {
+      const count = Math.min(48, rows-y);
+      const packet = new Uint8Array(8 + count * 72);
+      packet.set([29,118,48,0,72,0,count,0]);
+      packet.set(packed.subarray(y*72,(y+count)*72),8);
+      await write(packet);
+    }
+    // Seven line feeds, followed by the tested partial cut.
+    await write(Uint8Array.of(10,10,10,10,10,10,10,29,86,1));
+  } finally {
+    if (device.opened) await device.close().catch(() => {});
+  }
+}
+
 export default function ThermalReceipt({
   completedSale,
   settings,
@@ -259,6 +361,38 @@ export default function ThermalReceipt({
   onClose: () => void;
 }) {
   const [isPrinting, setIsPrinting] = useState(false);
+  const [usbMessage, setUsbMessage] = useState('');
+  const printOnce = async () => {
+    if (isPrinting) return;
+    const usb = (navigator as Navigator & {usb?: {
+      requestDevice(options: {filters: {vendorId: number; productId: number}[]}): Promise<PrinterUSB>;
+    }}).usb;
+    const receipt = document.getElementById('thermal-receipt-container');
+    setUsbMessage('');
+    const windows = /Windows/i.test(navigator.userAgent);
+    if (!usb || !receipt || (!windows && !/Macintosh/.test(navigator.userAgent))) {
+      return handlePrintReceipt();
+    }
+    let transferStarted = false;
+    setIsPrinting(true);
+    try {
+      const device = await usb.requestDevice({filters:[{vendorId:0x0416,productId:0x5011}]});
+      await sendReceipt(device, await receiptPixels(receipt), () => { transferStarted = true; });
+
+    } catch (error) {
+      if (windows && !transferStarted && window.confirm(
+        'USB not connected. Use Windows browser printing with extra bottom spacing instead?'
+      )) {
+        setIsPrinting(false);
+        return handlePrintReceipt();
+      }
+      setUsbMessage(error instanceof Error && error.name === 'NotFoundError'
+        ? 'No printer selected.'
+        : 'USB print failed. ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      setIsPrinting(false);
+    }
+  };
 
   // ==========================================
   // CURRENCY FORMATTER
@@ -366,6 +500,22 @@ export default function ThermalReceipt({
               }
 
               ${RECEIPT_CSS}
+
+              ${/Windows/i.test(navigator.userAgent) ? `
+                @media print {
+                  body #thermal-receipt-container { padding-bottom: 0 !important; }
+                  #thermal-receipt-container .receipt-footer { padding-bottom: 0 !important; }
+                  /* A tiny ink mark keeps drivers from trimming all trailing whitespace. */
+                  #thermal-receipt-container::after {
+                    content: "";
+                    display: block;
+                    width: 0.3mm;
+                    height: 25mm;
+                    margin: 0 auto;
+                    border-bottom: 0.25mm solid black;
+                  }
+                }
+              ` : ''}
 
               @media print {
 
@@ -953,12 +1103,13 @@ export default function ThermalReceipt({
 
           {/* MODAL ACTIONS */}
 
+          {usbMessage && <p role="status" className="mt-2 text-xs text-slate-700">{usbMessage}</p>}
           <div className="flex gap-2 mt-5">
 
             <button
               type="button"
               disabled={isPrinting}
-              onClick={handlePrintReceipt}
+              onClick={printOnce}
               className="flex-1 bg-gradient-to-r from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-3 rounded-xl text-sm flex items-center justify-center gap-2 transition-all shadow-lg shadow-indigo-200/50"
             >
 
